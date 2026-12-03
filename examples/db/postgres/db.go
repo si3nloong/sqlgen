@@ -203,30 +203,22 @@ func UpsertOne[T sequel.KeyValuer, Ptr interface {
 	case sequel.AutoIncrKeyer:
 		pkName, idx, _ := v.PK()
 		opt.omitFields = append(opt.omitFields, pkName)
+		// Don't include auto increment primary key on INSERT
 		columns = append(columns[:idx], columns[idx+1:]...)
 		values = append(values[:idx], values[idx+1:]...)
-		// Don't include auto increment primary key on INSERT
-		stmt.WriteString("INSERT INTO ")
-		stmt.WriteString(DbTable(model))
-		stmt.WriteString(" (")
-		writeJoin(stmt, columns)
 	case sequel.PrimaryKeyer:
 		pkName, _, _ := v.PK()
 		opt.omitFields = append(opt.omitFields, pkName)
-		stmt.WriteString("INSERT INTO ")
-		stmt.WriteString(DbTable(model))
-		stmt.WriteString(" (")
-		writeJoin(stmt, columns)
 	case sequel.CompositeKeyer:
 		keyNames, _, _ := v.CompositeKey()
 		opt.omitFields = append(opt.omitFields, keyNames...)
-		stmt.WriteString("INSERT INTO ")
-		stmt.WriteString(DbTable(model))
-		stmt.WriteString(" (")
-		writeJoin(stmt, columns)
 	default:
 		panic("unreachable")
 	}
+	stmt.WriteString("INSERT INTO ")
+	stmt.WriteString(DbTable(model))
+	stmt.WriteString(" (")
+	writeJoin(stmt, columns)
 	stmt.WriteString(") VALUES ")
 	stmt.WriteString(model.SQLInsertPlaceholders(0))
 	stmt.WriteString(" ON CONFLICT(")

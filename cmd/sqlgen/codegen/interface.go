@@ -7,7 +7,6 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
-	"runtime"
 
 	_ "embed"
 
@@ -32,7 +31,7 @@ var (
 func init() {
 	pkgs, err := packages.Load(&packages.Config{
 		// Standard-library types must not depend on the caller's module or workspace.
-		Dir:  runtime.GOROOT(),
+		// Dir:  runtime.GOROOT(),
 		Mode: packages.NeedTypes,
 	}, "time", "database/sql", "database/sql/driver", "encoding")
 	if err != nil {
