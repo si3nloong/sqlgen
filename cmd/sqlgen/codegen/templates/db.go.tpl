@@ -622,7 +622,7 @@ func UpsertOne[T sequel.KeyValuer, Ptr sequel.KeyValueScanner[T]](ctx context.Co
 		case *int64:
 			*v = i64
 		case *uint64:
-			*v = int64(i64)
+			*v = uint64(i64)
 		case sql.Scanner:
 			if err := v.Scan(i64); err != nil {
 				return nil, err
