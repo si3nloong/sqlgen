@@ -27,7 +27,7 @@ var (
 
 func init() {
 	pkgs, err := packages.Load(&packages.Config{
-		Mode: packages.NeedTypes,
+		Mode: packages.LoadAllSyntax,
 	}, "database/sql...", "encoding")
 	if err != nil {
 		panic(err)
