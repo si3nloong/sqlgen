@@ -2,7 +2,6 @@ package sql
 
 import (
 	"database/sql/driver"
-	"fmt"
 	"testing"
 
 	"github.com/gofrs/uuid/v5"
@@ -21,7 +20,6 @@ func TestAutoPkLocation(t *testing.T) {
 		require.Nil(t, values[3])
 		// require.Nil(t, values[4])
 		// require.Nil(t, values[3])
-		fmt.Println(values)
 	})
 
 	t.Run("AutoPkLocation has values", func(t *testing.T) {
@@ -41,6 +39,5 @@ func TestAutoPkLocation(t *testing.T) {
 		_, ok = values[3].(driver.Valuer)
 		require.True(t, ok)
 		// require.NotNil(t, values[4])
-		fmt.Println(values)
 	})
 }
