@@ -133,7 +133,7 @@ type KeyPtrScanner[T any] interface {
 }
 
 type RowLevelLocker interface {
-	LockMode() string
+	SQLLock() string
 }
 
 type StmtWriter interface {

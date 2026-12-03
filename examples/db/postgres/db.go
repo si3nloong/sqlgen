@@ -619,11 +619,11 @@ func (l LockMode) String() string {
 	return lockModeNames[lockModeIndex[l]:lockModeIndex[l+1]]
 }
 
-func (l LockMode) LockMode() string {
+func (l LockMode) SQLLock() string {
 	return l.String()
 }
 
-func LockByPK[T sequel.KeyScanner, Ptr sequel.KeyPtrScanner[T]](ctx context.Context, tx *sql.Tx, model Ptr, locker sequel.RowLevelLocker) error {
+func FindByPKWithLock[T sequel.KeyScanner, Ptr sequel.KeyPtrScanner[T]](ctx context.Context, tx *sql.Tx, model Ptr, locker sequel.RowLevelLocker) error {
 	stmt := strpool.AcquireString()
 	switch v := any(model).(type) {
 	case sequel.PrimaryKeyer:
@@ -635,7 +635,7 @@ func LockByPK[T sequel.KeyScanner, Ptr sequel.KeyPtrScanner[T]](ctx context.Cont
 		stmt.WriteString(" WHERE ")
 		stmt.WriteString(pkName)
 		stmt.WriteString(" = $1 LIMIT 1 ")
-		stmt.WriteString(locker.LockMode())
+		stmt.WriteString(locker.SQLLock())
 		stmt.WriteString(";")
 		row := tx.QueryRowContext(ctx, stmt.String(), pk)
 		strpool.ReleaseString(stmt)
@@ -646,8 +646,7 @@ func LockByPK[T sequel.KeyScanner, Ptr sequel.KeyPtrScanner[T]](ctx context.Cont
 		writeJoin(stmt, TableColumns(model))
 		stmt.WriteString(" FROM ")
 		stmt.WriteString(DbTable(model))
-		stmt.WriteString(" WHERE ")
-		stmt.WriteString("(")
+		stmt.WriteString(" WHERE (")
 		writeJoin(stmt, keyNames)
 		stmt.WriteString(") = ($1")
 		noOfKey := len(keyNames)
@@ -656,7 +655,7 @@ func LockByPK[T sequel.KeyScanner, Ptr sequel.KeyPtrScanner[T]](ctx context.Cont
 			stmt.WriteString(wrapVar(i + 1))
 		}
 		stmt.WriteString(") LIMIT 1 ")
-		stmt.WriteString(locker.LockMode())
+		stmt.WriteString(locker.SQLLock())
 		stmt.WriteString(";")
 		row := tx.QueryRowContext(ctx, stmt.String(), keys...)
 		strpool.ReleaseString(stmt)

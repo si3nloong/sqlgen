@@ -26,14 +26,16 @@ const (
 )
 
 type Custom struct {
-	ID     int       `sql:",pk"`
-	Str    longText  `sql:"text"`
-	Enum   Enum      `sql:"e"`
-	PtrStr *longText `sql:"ptr_str"`
-	priv   int
-	Status string `sql:"-"`
-	Uint16 uint16Enum
-	Num    uint16
+	ID      int       `sql:",pk"`
+	Str     longText  `sql:"text"`
+	IntEnum Enum      `sql:"int_enum"`
+	StrEnum longText  `sql:"str_enum"`
+	PtrInt  *Enum     `sql:"ptr_int_enum"`
+	PtrStr  *longText `sql:"ptr_str_enum"`
+	priv    int
+	Status  string `sql:"-"`
+	Uint16  uint16Enum
+	Num     uint16
 }
 
 type (

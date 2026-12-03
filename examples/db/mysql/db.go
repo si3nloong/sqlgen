@@ -164,7 +164,8 @@ func UpsertOne[T sequel.KeyValuer, Ptr sequel.KeyValueScanner[T]](ctx context.Co
 			stmt.WriteString(" (")
 			writeJoin(stmt, columns)
 			stmt.WriteString(") VALUES (")
-			stmt.WriteString(strings.Repeat(",?", len(columns))[1:] + ");")
+			stmt.WriteString(strings.Repeat(",?", len(columns))[1:])
+			stmt.WriteString(");")
 		} else {
 			omitDict := map[string]struct{}{pkName: {}}
 			for i := range omittedFields {
@@ -222,7 +223,9 @@ func UpsertOne[T sequel.KeyValuer, Ptr sequel.KeyValueScanner[T]](ctx context.Co
 		pkName, _, _ := v.PK()
 		columns := model.Columns()
 		if !override {
-			stmt.WriteString("INSERT IGNORE INTO " + DbTable(model) + " (")
+			stmt.WriteString("INSERT IGNORE INTO ")
+			stmt.WriteString(DbTable(model))
+			stmt.WriteString(" (")
 			writeJoin(stmt, columns)
 			stmt.WriteString(") VALUES (")
 			stmt.WriteString(strings.Repeat(",?", len(columns))[1:])
@@ -233,7 +236,9 @@ func UpsertOne[T sequel.KeyValuer, Ptr sequel.KeyValueScanner[T]](ctx context.Co
 				omitDict[omittedFields[i]] = struct{}{}
 			}
 			noOfCols := len(columns)
-			stmt.WriteString("INSERT INTO " + DbTable(model) + " (")
+			stmt.WriteString("INSERT INTO ")
+			stmt.WriteString(DbTable(model))
+			stmt.WriteString(" (")
 			writeJoin(stmt, columns)
 			stmt.WriteString(") VALUES (")
 			stmt.WriteString(strings.Repeat(",?", noOfCols)[1:])
@@ -264,7 +269,9 @@ func UpsertOne[T sequel.KeyValuer, Ptr sequel.KeyValueScanner[T]](ctx context.Co
 		names, _, _ := v.CompositeKey()
 		columns := model.Columns()
 		if !override {
-			stmt.WriteString("INSERT IGNORE INTO " + DbTable(model) + " (")
+			stmt.WriteString("INSERT IGNORE INTO ")
+			stmt.WriteString(DbTable(model))
+			stmt.WriteString(" (")
 			writeJoin(stmt, columns)
 			stmt.WriteString(") VALUES (")
 			stmt.WriteString(strings.Repeat(",?", len(columns))[1:])
@@ -278,7 +285,9 @@ func UpsertOne[T sequel.KeyValuer, Ptr sequel.KeyValueScanner[T]](ctx context.Co
 				dict[name] = struct{}{}
 			}
 			noOfCols := len(columns)
-			stmt.WriteString("INSERT INTO " + DbTable(model) + " (")
+			stmt.WriteString("INSERT INTO ")
+			stmt.WriteString(DbTable(model))
+			stmt.WriteString(" (")
 			writeJoin(stmt, columns)
 			stmt.WriteString(") VALUES (")
 			stmt.WriteString(strings.Repeat(",?", noOfCols)[1:])
@@ -335,17 +344,13 @@ func Upsert[T interface {
 		columns = append(columns[:idx], columns[idx+1:]...)
 		if override {
 			stmt.WriteString("INSERT INTO ")
-			stmt.WriteString(DbTable(model))
-			stmt.WriteString(" (")
-			writeJoin(stmt, columns)
-			stmt.WriteString(") VALUES ")
 		} else {
 			stmt.WriteString("INSERT IGNORE INTO ")
-			stmt.WriteString(DbTable(model))
-			stmt.WriteString(" (")
-			writeJoin(stmt, columns)
-			stmt.WriteString(") VALUES ")
 		}
+		stmt.WriteString(DbTable(model))
+		stmt.WriteString(" (")
+		writeJoin(stmt, columns)
+		stmt.WriteString(") VALUES ")
 		placeholder := ",(" + strings.Repeat(",?", noOfCols)[1:] + ")"
 		stmt.WriteString(placeholder[1:])
 		values := data[0].Values()
@@ -563,11 +568,11 @@ func (l LockMode) String() string {
 	return lockModeNames[lockModeIndex[l]:lockModeIndex[l+1]]
 }
 
-func (l LockMode) LockMode() string {
+func (l LockMode) SQLLock() string {
 	return l.String()
 }
 
-func LockByPK[T sequel.KeyScanner, Ptr sequel.KeyPtrScanner[T]](ctx context.Context, tx *sql.Tx, model Ptr, locker sequel.RowLevelLocker) error {
+func FindByPKWithLock[T sequel.KeyScanner, Ptr sequel.KeyPtrScanner[T]](ctx context.Context, tx *sql.Tx, model Ptr, locker sequel.RowLevelLocker) error {
 	stmt := strpool.AcquireString()
 	switch v := any(model).(type) {
 	case sequel.PrimaryKeyer:
@@ -579,7 +584,7 @@ func LockByPK[T sequel.KeyScanner, Ptr sequel.KeyPtrScanner[T]](ctx context.Cont
 		stmt.WriteString(" WHERE ")
 		stmt.WriteString(pkName)
 		stmt.WriteString(" = ? LIMIT 1 ")
-		stmt.WriteString(locker.LockMode())
+		stmt.WriteString(locker.SQLLock())
 		stmt.WriteString(";")
 		row := tx.QueryRowContext(ctx, stmt.String(), pk)
 		strpool.ReleaseString(stmt)
@@ -590,11 +595,12 @@ func LockByPK[T sequel.KeyScanner, Ptr sequel.KeyPtrScanner[T]](ctx context.Cont
 		writeJoin(stmt, TableColumns(model))
 		stmt.WriteString(" FROM ")
 		stmt.WriteString(DbTable(model))
-		stmt.WriteString(" WHERE ")
-		stmt.WriteString("(")
+		stmt.WriteString(" WHERE (")
 		writeJoin(stmt, keyNames)
-		stmt.WriteString(") = (?" + strings.Repeat(",?", len(keyNames)-1) + ") LIMIT 1 ")
-		stmt.WriteString(locker.LockMode())
+		stmt.WriteString(") = (?")
+		stmt.WriteString(strings.Repeat(",?", len(keyNames)-1))
+		stmt.WriteString(") LIMIT 1 ")
+		stmt.WriteString(locker.SQLLock())
 		stmt.WriteString(";")
 		row := tx.QueryRowContext(ctx, stmt.String(), keys...)
 		strpool.ReleaseString(stmt)

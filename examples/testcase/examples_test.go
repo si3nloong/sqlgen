@@ -251,11 +251,11 @@ func TestMySQLGeneratedAPI(t *testing.T) {
 			for _, mode := range []mysqldb.LockMode{mysqldb.LockForUpdate, mysqldb.LockForShare} {
 				locked := car{Car: pk.Car{ID: first.ID}}
 				if bound {
-					require.NoError(t, mysqldb.NewDB(conn).LockByPK(ctx, &locked, mode))
+					require.NoError(t, mysqldb.NewDB(conn).FindByPKWithLock(ctx, &locked, mode))
 				} else {
 					tx, err := conn.BeginTx(ctx, nil)
 					require.NoError(t, err)
-					err = mysqldb.LockByPK(ctx, tx, &locked, mode)
+					err = mysqldb.FindByPKWithLock(ctx, tx, &locked, mode)
 					rollbackErr := tx.Rollback()
 					require.NoError(t, err)
 					require.NoError(t, rollbackErr)
