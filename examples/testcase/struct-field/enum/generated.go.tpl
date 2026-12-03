@@ -10,50 +10,152 @@ import (
 func (Custom) TableName() string {
 	return "custom"
 }
+func (Custom) HasPK() {}
+func (v *Custom) SetPK(val int) {
+	v.ID = val
+}
+func (v Custom) PK() (string, int, any) {
+	return "id", 0, (int64)(v.ID)
+}
 func (Custom) Columns() []string {
-	return []string{"text", "e", "num"} // 3
+	return []string{"id", "text", "int_enum", "str_enum", "ptr_int_enum", "ptr_str_enum", "uint_16", "num"} // 8
 }
 func (v Custom) Values() []any {
 	return []any{
-		(string)(v.Str), // 0 - text
-		(int64)(v.Enum), // 1 - e
-		(int64)(v.Num),  // 2 - num
+		(int64)(v.ID),    // 0 - id
+		v.StrValue(),     // 1 - text
+		v.IntEnumValue(), // 2 - int_enum
+		v.StrEnumValue(), // 3 - str_enum
+		v.PtrIntValue(),  // 4 - ptr_int_enum
+		v.PtrStrValue(),  // 5 - ptr_str_enum
+		v.Uint16Value(),  // 6 - uint_16
+		(int64)(v.Num),   // 7 - num
 	}
 }
 func (v *Custom) Addrs() []any {
+	if v.PtrInt == nil {
+		v.PtrInt = new(Enum)
+	}
+	if v.PtrStr == nil {
+		v.PtrStr = new(longText)
+	}
 	return []any{
-		encoding.StringScanner[longText](&v.Str), // 0 - text
-		encoding.IntScanner[Enum](&v.Enum),       // 1 - e
-		encoding.Uint16Scanner[uint16](&v.Num),   // 2 - num
+		encoding.IntScanner[int](&v.ID),               // 0 - id
+		encoding.StringScanner[longText](&v.Str),      // 1 - text
+		encoding.IntScanner[Enum](&v.IntEnum),         // 2 - int_enum
+		encoding.StringScanner[longText](&v.StrEnum),  // 3 - str_enum
+		encoding.JSONScanner(&v.PtrInt),               // 4 - ptr_int_enum
+		encoding.JSONScanner(&v.PtrStr),               // 5 - ptr_str_enum
+		encoding.Uint16Scanner[uint16Enum](&v.Uint16), // 6 - uint_16
+		encoding.Uint16Scanner[uint16](&v.Num),        // 7 - num
 	}
 }
-func (Custom) InsertPlaceholders(row int) string {
-	return "(?,?,?)" // 3
+func (Custom) SQLInsertPlaceholders(row int) string {
+	return "(?,?,?,?,?,?,?,?)" // 8
 }
 func (v Custom) InsertOneStmt() (string, []any) {
-	return "INSERT INTO `custom` (`text`,`e`,`num`) VALUES (?,?,?);", v.Values()
+	return "INSERT INTO `custom` (`id`,`text`,`int_enum`,`str_enum`,`ptr_int_enum`,`ptr_str_enum`,`uint_16`,`num`) VALUES (?,?,?,?,?,?,?,?);", v.Values()
+}
+func (v Custom) FindOneByPKStmt() (string, []any) {
+	return "SELECT `id`,`text`,`int_enum`,`str_enum`,`ptr_int_enum`,`ptr_str_enum`,`uint_16`,`num` FROM `custom` WHERE `id` = ? LIMIT 1;", []any{(int64)(v.ID)}
+}
+func (v Custom) UpdateOneByPKStmt() (string, []any) {
+	return "UPDATE `custom` SET `text` = ?,`int_enum` = ?,`str_enum` = ?,`ptr_int_enum` = ?,`ptr_str_enum` = ?,`uint_16` = ?,`num` = ? WHERE `id` = ?;", []any{v.StrValue(), v.IntEnumValue(), v.StrEnumValue(), v.PtrIntValue(), v.PtrStrValue(), v.Uint16Value(), (int64)(v.Num), (int64)(v.ID)}
+}
+func (v Custom) IDValue() any {
+	return (int64)(v.ID)
 }
 func (v Custom) StrValue() any {
+	if v.Str == "" {
+		return (string)(otherStr2)
+	}
 	return (string)(v.Str)
 }
-func (v Custom) EnumValue() any {
-	return (int64)(v.Enum)
+func (v Custom) IntEnumValue() any {
+	if v.IntEnum == 0 {
+		return (int64)(success)
+	}
+	return (int64)(v.IntEnum)
+}
+func (v Custom) StrEnumValue() any {
+	if v.StrEnum == "" {
+		return (string)(otherStr2)
+	}
+	return (string)(v.StrEnum)
+}
+func (v Custom) PtrIntValue() any {
+	if v.PtrInt != nil {
+		return (int64)(*v.PtrInt)
+	}
+	return nil
+}
+func (v Custom) PtrStrValue() any {
+	if v.PtrStr != nil {
+		return (string)(*v.PtrStr)
+	}
+	return nil
+}
+func (v Custom) Uint16Value() any {
+	return (int64)(v.Uint16)
 }
 func (v Custom) NumValue() any {
 	return (int64)(v.Num)
 }
-func (v Custom) ColumnStr() sequel.ColumnConvertClause[longText] {
-	return sequel.Column("text", v.Str, func(val longText) any {
-		return (string)(val)
-	})
+func (v Custom) ColumnID() sequel.ColumnConvertClause[int] {
+	return sequel.Column("id", v.ID, convertIntToValue)
 }
-func (v Custom) ColumnEnum() sequel.ColumnConvertClause[Enum] {
-	return sequel.Column("e", v.Enum, func(val Enum) any {
-		return (int64)(val)
-	})
+func (v Custom) ColumnStr() sequel.ColumnConvertClause[longText] {
+	return sequel.Column("text", v.Str, convertLongTextToValue)
+}
+func (v Custom) ColumnIntEnum() sequel.ColumnConvertClause[Enum] {
+	return sequel.Column("int_enum", v.IntEnum, convertEnumToValue)
+}
+func (v Custom) ColumnStrEnum() sequel.ColumnConvertClause[longText] {
+	return sequel.Column("str_enum", v.StrEnum, convertLongTextToValue)
+}
+func (v Custom) ColumnPtrInt() sequel.ColumnConvertClause[*Enum] {
+	return sequel.Column("ptr_int_enum", v.PtrInt, convertPtrEnumToValue)
+}
+func (v Custom) ColumnPtrStr() sequel.ColumnConvertClause[*longText] {
+	return sequel.Column("ptr_str_enum", v.PtrStr, convertPtrlongTextToValue)
+}
+func (v Custom) ColumnUint16() sequel.ColumnConvertClause[uint16Enum] {
+	return sequel.Column("uint_16", v.Uint16, convertUint16EnumToValue)
 }
 func (v Custom) ColumnNum() sequel.ColumnConvertClause[uint16] {
-	return sequel.Column("num", v.Num, func(val uint16) any {
-		return (int64)(val)
-	})
+	return sequel.Column("num", v.Num, convertUint16ToValue)
+}
+
+func convertUint16ToValue(val uint16) any {
+	return (int64)(val)
+}
+func convertUint16EnumToValue(val uint16Enum) any {
+	return (int64)(val)
+}
+func convertPtrlongTextToValue(val *longText) any {
+	if val != nil {
+		return (string)(*val)
+	}
+	return nil
+}
+func convertPtrEnumToValue(val *Enum) any {
+	if val != nil {
+		return (int64)(*val)
+	}
+	return nil
+}
+func convertLongTextToValue(val longText) any {
+	if val == "" {
+		return (string)(otherStr2)
+	}
+	return (string)(val)
+}
+func convertIntToValue(val int) any {
+	return (int64)(val)
+}
+func convertEnumToValue(val Enum) any {
+	if val == 0 {
+		return (int64)(success)
+	}
+	return (int64)(val)
 }
