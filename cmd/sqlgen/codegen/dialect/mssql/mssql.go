@@ -1,6 +1,7 @@
 package mssql
 
 import (
+	"fmt"
 	"io"
 	"strconv"
 	"strings"
@@ -29,4 +30,15 @@ func (*mssqlDriver) QuoteRune() rune { return '[' }
 // Migration generation is not implemented for this dialect.
 func (*mssqlDriver) Migrate(*compiler.Table) (dialect.UpFunc, dialect.DownFunc) {
 	return func(io.Writer) error { return dialect.ErrSkipMigration }, func(io.Writer) error { return dialect.ErrSkipMigration }
+}
+
+func (d mssqlDriver) BuildSelectOneStmt(q dialect.SelectOneQuery) (string, error) {
+	if len(q.Projections) == 0 || len(q.KeyColumns) == 0 {
+		return "", fmt.Errorf("sqlgen: find by primary key requires projections and key columns")
+	}
+	predicates := make([]string, len(q.KeyColumns))
+	for i, column := range q.KeyColumns {
+		predicates[i] = column + " = " + d.QuoteVar(i+1)
+	}
+	return "SELECT TOP (1) " + strings.Join(q.Projections, ",") + " FROM " + q.Table + " WHERE " + strings.Join(predicates, " AND ") + ";", nil
 }

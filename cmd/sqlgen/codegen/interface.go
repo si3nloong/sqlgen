@@ -18,7 +18,7 @@ var (
 	goSqlValuer, goSqlScanner,
 
 	// sqlgen interface
-	sqlDatabaser, sqlTabler, sqlColumner, sqlQueryColumner, sqlValuer, sqlScanner,
+	sqlDatabaser, sqlTabler, sqlColumner, sqlQueryColumner, sqlValuer, sqlScanner, sqlKeyFinder,
 	binaryMarshaler, binaryUnmarshaler,
 	textMarshaler, textUnmarshaler *types.Interface
 
@@ -78,4 +78,5 @@ func init() {
 	sqlQueryColumner = scope.Lookup("SQLColumner").Type().Underlying().(*types.Interface)
 	sqlValuer = scope.Lookup("Valuer").Type().Underlying().(*types.Interface)
 	sqlScanner = scope.Lookup("Scanner").Type().Underlying().(*types.Interface)
+	sqlKeyFinder = scope.Lookup("KeyFinder").Type().Underlying().(*types.Interface)
 }

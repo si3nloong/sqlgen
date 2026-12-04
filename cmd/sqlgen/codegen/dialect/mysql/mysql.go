@@ -4,9 +4,11 @@
 package mysql
 
 import (
+	"fmt"
 	_ "github.com/go-sql-driver/mysql"
 	"github.com/si3nloong/sqlgen/cmd/sqlgen/codegen/dialect"
 	"github.com/si3nloong/sqlgen/cmd/sqlgen/compiler"
+	"strings"
 )
 
 type mysqlDriver struct{}
@@ -60,4 +62,19 @@ func (mysqlDriver) QuoteIdentifier(v string) string {
 
 func (mysqlDriver) QuoteRune() rune {
 	return '`'
+}
+
+func (d mysqlDriver) BuildSelectOneStmt(q dialect.SelectOneQuery) (string, error) {
+	if len(q.Projections) == 0 || len(q.KeyColumns) == 0 {
+		return "", fmt.Errorf("sqlgen: find by primary key requires projections and key columns")
+	}
+	vars := make([]string, len(q.KeyColumns))
+	for i := range vars {
+		vars[i] = d.QuoteVar(i + 1)
+	}
+	predicate := q.KeyColumns[0] + " = " + vars[0]
+	if len(q.KeyColumns) > 1 {
+		predicate = "(" + strings.Join(q.KeyColumns, ",") + ") = (" + strings.Join(vars, ",") + ")"
+	}
+	return "SELECT " + strings.Join(q.Projections, ",") + " FROM " + q.Table + " WHERE " + predicate + " LIMIT 1;", nil
 }

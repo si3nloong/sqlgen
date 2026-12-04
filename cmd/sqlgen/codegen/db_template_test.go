@@ -35,9 +35,10 @@ func TestDatabaseTemplate(t *testing.T) {
 		}
 		var importPaths []string
 		funcs := template.FuncMap{
-			"driver":        func() string { return dialect },
-			"reserveImport": func(p string) string { importPaths = append(importPaths, strconv.Quote(p)); return "" },
-			"quote":         strconv.Quote,
+			"keyFinderMethod": func() string { return methodName(sqlKeyFinder) },
+			"driver":          func() string { return dialect },
+			"reserveImport":   func(p string) string { importPaths = append(importPaths, strconv.Quote(p)); return "" },
+			"quote":           strconv.Quote,
 			"quoteVar": func(i int) string {
 				if dialect == "mssql" {
 					return fmt.Sprintf("@p%d", i)

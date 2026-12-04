@@ -1055,7 +1055,7 @@ func Upsert[T interface {
 func FindByPK[T sequel.KeyScanner, Ptr sequel.KeyPtrScanner[T]](ctx context.Context, db sequel.DB, model Ptr) error {
 	switch v := any(model).(type) {
 	case sequel.KeyFinder:
-		query, args := v.FindOneByPKStmt()
+		query, args := v.{{ keyFinderMethod }}()
 		return db.QueryRowContext(ctx, query, args...).Scan(model.Addrs()...)
 	case sequel.PrimaryKeyer:
 		pkName, _, pk := v.PK()

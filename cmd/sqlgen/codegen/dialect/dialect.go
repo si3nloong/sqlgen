@@ -22,7 +22,21 @@ type DownFunc func(w io.Writer) error
 
 type GoExpr string
 
+// SelectOneQuery contains prepared SQL fragments, not Go source expressions.
+// Table is an opaque SQL fragment and must be included unchanged: the generator
+// may substitute a runtime table name. Projections and KeyColumns are already
+// escaped according to the generator configuration. Placeholders must follow
+// KeyColumns order, starting at 1.
+type SelectOneQuery struct {
+	Table       string
+	Projections []string
+	KeyColumns  []string
+}
+
 type Dialect interface {
+	// BuildSelectOneStmt builds a complete query, including its terminating semicolon.
+	BuildSelectOneStmt(SelectOneQuery) (string, error)
+
 	// SQL driver name
 	Driver() string
 	// Argument string to escape SQL injection

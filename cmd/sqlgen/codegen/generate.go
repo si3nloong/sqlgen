@@ -656,88 +656,57 @@ func (g *Generator) buildScanner(w io.Writer, importPkgs *Package, table *compil
 }
 
 func (g *Generator) buildFindByPK(w io.Writer, importPkgs *Package, t *compiler.Table) error {
-	noOfColumns := len(t.Columns)
-	if noOfColumns == 0 {
+	if len(t.Columns) == 0 {
 		return nil
 	}
-
-	// Build the select statement
-	w1 := bytes.NewBufferString("")
-	defer w1.Reset()
-	fmt.Fprintf(w1, "%cSELECT ", g.quoteRune)
-	if g.config.Driver == MsSQL {
-		fmt.Fprint(w1, "TOP (1) ")
-	}
-	column := t.Columns[0]
-	scanner, err := g.sqlScanner(column)
-	if err != nil {
-		return err
-	}
-	fmt.Fprint(w1, scanner)
-	for i := 1; i < noOfColumns; i++ {
-		column = t.Columns[i]
+	q := dialect.SelectOneQuery{}
+	for _, column := range t.Columns {
 		scanner, err := g.sqlScanner(column)
 		if err != nil {
 			return err
 		}
-		fmt.Fprint(w1, ","+scanner)
+		q.Projections = append(q.Projections, scanner)
 	}
-	fmt.Fprint(w1, " FROM ")
+	// Keep Go source out of the dialect. Replace this opaque fragment with the
+	// runtime TableName expression only after the dialect has assembled the SQL.
+	const tableToken = "\x00sqlgen_table\x00"
+	q.Table = tableToken
 	if method, isWrongType := t.Implements(sqlTabler); isWrongType {
 		g.LogError(fmt.Errorf(`sqlgen: struct %q has function "TableName" but wrong footprint`, t.GoName))
 	} else if method != nil {
-		fmt.Fprint(w1, g.MustQuoteIdentifier(t.Name))
-	} else {
-		fmt.Fprintf(w1, "%c+ v.TableName() +%c", g.quoteRune, g.quoteRune)
+		q.Table = g.MustQuoteIdentifier(t.Name)
 	}
-	fmt.Fprint(w1, " WHERE ")
 	pk, ok := t.PK()
 	if !ok {
 		return fmt.Errorf(`sqlgen: struct %q has no primary key`, t.GoName)
 	}
-	w2 := bytes.NewBufferString("")
-	defer w2.Reset()
+	var columns []*compiler.BasicColumn
 	switch v := pk.(type) {
 	case *compiler.AutoIncrPrimaryKey:
-		fmt.Fprintf(w1, "%s = %s", g.MustQuoteIdentifier(v.Name()), g.dialect.QuoteVar(1))
-		fmt.Fprint(w2, g.valuer(importPkgs, "v."+v.GoPath(), v.GoType()))
+		columns = []*compiler.BasicColumn{v.BasicColumn}
 	case *compiler.PrimaryKey:
-		fmt.Fprintf(w1, "%s = %s", g.MustQuoteIdentifier(v.Name()), g.dialect.QuoteVar(1))
-		fmt.Fprint(w2, g.valuer(importPkgs, "v."+v.GoPath(), v.GoType()))
+		columns = []*compiler.BasicColumn{v.BasicColumn}
 	case *compiler.CompositePrimaryKey:
-		if g.config.Driver == MsSQL {
-			for i, column := range v.Columns {
-				if i > 0 {
-					fmt.Fprint(w1, " AND ")
-					fmt.Fprint(w2, ",")
-				}
-				fmt.Fprintf(w1, "%s = %s", g.MustQuoteIdentifier(column.Name()), g.dialect.QuoteVar(i+1))
-				fmt.Fprint(w2, g.valuer(importPkgs, "v."+column.GoPath(), column.GoType()))
-			}
-			break
-		}
-		if n := len(v.Columns); n > 0 {
-			w3 := strpool.AcquireString()
-			column := v.Columns[0]
-			fmt.Fprintf(w1, "(%s", g.MustQuoteIdentifier(column.Name()))
-			fmt.Fprint(w2, g.valuer(importPkgs, "v."+column.GoPath(), column.GoType()))
-			fmt.Fprint(w3, g.dialect.QuoteVar(1))
-			for i := 1; i < n; i++ {
-				column = v.Columns[i]
-				fmt.Fprintf(w1, ",%s", g.MustQuoteIdentifier(column.Name()))
-				fmt.Fprintf(w2, ",%s", g.valuer(importPkgs, "v."+column.GoPath(), column.GoType()))
-				fmt.Fprintf(w3, ",%s", g.dialect.QuoteVar(i+1))
-			}
-			fmt.Fprintf(w1, ") = (%s)", w3)
-			strpool.ReleaseString(w3)
-		}
+		columns = v.Columns
 	}
-	if g.config.Driver != MsSQL {
-		fmt.Fprint(w1, " LIMIT 1")
+	args := make([]string, 0, len(columns))
+	for _, column := range columns {
+		q.KeyColumns = append(q.KeyColumns, g.MustQuoteIdentifier(column.Name()))
+		args = append(args, g.valuer(importPkgs, "v."+column.GoPath(), column.GoType()))
 	}
-	fmt.Fprintf(w1, ";%c", g.quoteRune)
-	fprintfln(w, "func (v %s) FindOneByPKStmt() (string, []any) {", t.GoName)
-	fprintfln(w, "return %s, []any{%s}", w1, w2)
+	query, err := g.dialect.BuildSelectOneStmt(q)
+	if err != nil {
+		return fmt.Errorf("sqlgen: build find by primary key for %q: %w", t.GoName, err)
+	}
+	parts := []string{query}
+	if q.Table == tableToken {
+		parts = strings.Split(query, tableToken)
+	}
+	for i := range parts {
+		parts[i] = strconv.Quote(parts[i])
+	}
+	fprintfln(w, "func (v %s) %s() (string, []any) {", t.GoName, methodName(sqlKeyFinder))
+	fprintfln(w, "return %s, []any{%s}", strings.Join(parts, " + v.TableName() + "), strings.Join(args, ","))
 	fprintfln(w, "}")
 	return nil
 }
@@ -1074,7 +1043,8 @@ func printStruct(w io.Writer, importPkgs *Package, s *types.Struct) {
 }
 
 func methodName(i *types.Interface) string {
-	return i.Method(0).Name()
+	// Ignore embedded marker methods, whose names may sort before the method.
+	return i.ExplicitMethod(0).Name()
 }
 
 func valueFunc(f compiler.Column) string {
