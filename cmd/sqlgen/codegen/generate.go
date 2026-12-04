@@ -251,9 +251,9 @@ loop:
 			fprintfln(w, "func (%s) %s() []string {", t.GoName, methodName(sqlColumner))
 			fmt.Fprint(w, "return []string{")
 			if len(t.Columns) > 0 {
-				fmt.Fprint(w, g.Quote(t.Columns[0].Name()))
+				fmt.Fprint(w, g.Quote(g.QuoteIdentifier(t.Columns[0].Name())))
 				for i := 1; i < len(t.Columns); i++ {
-					fmt.Fprint(w, ","+g.Quote(t.Columns[i].Name()))
+					fmt.Fprint(w, ","+g.Quote(g.QuoteIdentifier(t.Columns[i].Name())))
 				}
 			}
 			fprintfln(w, "} // %d", len(t.Columns))
@@ -565,12 +565,12 @@ func (g *Generator) buildCompositeKeys(w io.Writer, importPkgs *Package, goName 
 	w3 := strpool.AcquireString()
 	if n := len(k.Columns); n > 0 {
 		column := k.Columns[0]
-		fmt.Fprint(w1, g.Quote(column.Name()))
+		fmt.Fprint(w1, g.Quote(g.QuoteIdentifier(column.Name())))
 		fmt.Fprint(w2, strconv.Itoa(column.Pos()))
 		fmt.Fprint(w3, g.valuer(importPkgs, "v."+column.GoPath(), column.GoType()))
 		for i := 1; i < n; i++ {
 			column := k.Columns[i]
-			fmt.Fprint(w1, ","+g.Quote(column.Name()))
+			fmt.Fprint(w1, ","+g.Quote(g.QuoteIdentifier(column.Name())))
 			fmt.Fprint(w2, ","+strconv.Itoa(column.Pos()))
 			fmt.Fprint(w3, ","+g.valuer(importPkgs, "v."+column.GoPath(), column.GoType()))
 		}
@@ -599,14 +599,14 @@ func (g *Generator) buildSqlColumns(w io.Writer, t *compiler.Table) error {
 			hasSQLScanner = true
 			t := template.Must(template.New("scanner").Parse(*typeMapper.SQLScanner))
 			buf := strpool.AcquireString()
-			if err := t.Execute(buf, g.MustQuoteIdentifier(column.Name())); err != nil {
+			if err := t.Execute(buf, g.QuoteIdentifier(column.Name())); err != nil {
 				strpool.ReleaseString(buf)
 				return err
 			}
 			fmt.Fprint(blr, g.Quote(buf.String()))
 			strpool.ReleaseString(buf)
 		} else {
-			fmt.Fprint(blr, g.Quote(g.MustQuoteIdentifier(column.Name())))
+			fmt.Fprint(blr, g.Quote(g.QuoteIdentifier(column.Name())))
 		}
 	}
 	if hasSQLScanner {

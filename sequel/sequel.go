@@ -106,7 +106,7 @@ type Inserter interface {
 	SQLInsertPlaceholders(row int) string
 }
 
-type ConflictColumner interface {
+type ColumnConflicter interface {
 	ConflictColumns() []string
 }
 

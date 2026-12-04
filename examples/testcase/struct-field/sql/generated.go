@@ -72,7 +72,7 @@ func (v AutoPkLocation) UpdateOneByPKStmt() (string, []any) {
 	return "UPDATE `auto_pk_location` SET `geo_point` = ST_GeomFromEWKB(?),`ptr_geo_point` = ST_GeomFromEWKB(?),`ptr_uuid` = ?,`ptr_date` = ? WHERE `id` = ?;", []any{ewkb.Value(v.GeoPoint, 4326), v.PtrGeoPointValue(), v.PtrUUIDValue(), v.PtrDateValue(), v.ID}
 }
 func (AutoPkLocation) SQLColumns() []string {
-	return []string{"`id`", "ST_AsBinary(`geo_point`,4326)", "ST_AsBinary(`ptr_geo_point`,4326)", "`ptr_uuid`", "`ptr_date`"} // 5
+	return []string{"id", "ST_AsBinary(geo_point,4326)", "ST_AsBinary(ptr_geo_point,4326)", "ptr_uuid", "ptr_date"} // 5
 }
 func (v AutoPkLocation) IDValue() any {
 	return v.ID
@@ -154,7 +154,7 @@ func (v Location) UpdateOneByPKStmt() (string, []any) {
 	return "UPDATE `location` SET `geo_point` = ST_GeomFromEWKB(?),`uuid` = ? WHERE `id` = ?;", []any{ewkb.Value(v.GeoPoint, 4326), v.UUID, v.ID}
 }
 func (Location) SQLColumns() []string {
-	return []string{"`id`", "ST_AsBinary(`geo_point`,4326)", "`uuid`"} // 3
+	return []string{"id", "ST_AsBinary(geo_point,4326)", "uuid"} // 3
 }
 func (v Location) IDValue() any {
 	return v.ID
