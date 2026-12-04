@@ -105,6 +105,115 @@ func TestEmptyVars(t *testing.T) {
 		t.Fatalf("placeholders: %s %s", first, next)
 	}
 }
+
+func expectedPlaceholders(count, offset int) string {
+	parts := make([]string, count)
+	for i := range parts {
+		[[ if eq driver "postgres" ]]
+		parts[i] = fmt.Sprintf("$%d", offset+i+1)
+		[[ else ]]
+		parts[i] = "?"
+		[[ end ]]
+	}
+	return strings.Join(parts, ",")
+}
+
+func TestSQLPlaceholders(t *testing.T) {
+	if want := expectedPlaceholders(100, 0); sqlPlaceholder != want {
+		t.Fatalf("constant: got %q, want %q", sqlPlaceholder, want)
+	}
+	for _, offset := range []int{0, 1, 8, 9, 10, 98, 99, 100, 999} {
+		for count := 0; count <= 101; count++ {
+			want := expectedPlaceholders(count, offset)
+			if got := sqlPlaceholders(count, offset); got != want {
+				t.Fatalf("count=%d offset=%d: got %q, want %q", count, offset, got, want)
+			}
+		}
+	}
+}
+
+var placeholderSink string
+
+func TestCachedPlaceholdersDoNotAllocate(t *testing.T) {
+	for _, pair := range [][2]int{{1, 0}, {9, 0}, {10, 0}, {99, 0}, {100, 0}, {91, 9}, {1, 99}} {
+		if allocs := testing.AllocsPerRun(100, func() {
+			placeholderSink = sqlPlaceholders(pair[0], pair[1])
+		}); allocs != 0 {
+			t.Fatalf("count=%d offset=%d: %v allocations", pair[0], pair[1], allocs)
+		}
+	}
+}
+
+func TestVarsPlaceholderBoundaries(t *testing.T) {
+	var s SqlStmt
+	var wantArgs []any
+	for _, count := range []int{0, 1, 8, 1, 89, 1, 1, 101} {
+		values := make([]any, count)
+		for i := range values {
+			values[i] = len(wantArgs) + i
+		}
+		want := "(" + expectedPlaceholders(count, len(wantArgs)) + ")"
+		if got := s.Vars(values); got != want {
+			t.Fatalf("Vars: got %q, want %q", got, want)
+		}
+		wantArgs = append(wantArgs, values...)
+		if !reflect.DeepEqual(s.Args(), wantArgs) {
+			t.Fatalf("arguments: got %v, want %v", s.Args(), wantArgs)
+		}
+	}
+	if got, want := s.Var(42), expectedPlaceholders(1, len(wantArgs)); got != want {
+		t.Fatalf("Var after Vars: got %q, want %q", got, want)
+	}
+	s.Reset()
+	if got := s.Vars([]any{1, 2}); got != "([[ quoteVar 1 ]],[[ quoteVar 2 ]])" {
+		t.Fatalf("Vars after reset: %q", got)
+	}
+}
+
+type wideModel struct {
+	columns []string
+	values []any
+	id int64
+}
+
+func (wideModel) TableName() string { return "items" }
+func (m wideModel) Columns() []string { return m.columns }
+func (m wideModel) Values() []any { return m.values }
+func (m *wideModel) Addrs() []any { return []any{&m.id} }
+
+func TestInsertPlaceholderBoundaries(t *testing.T) {
+	for _, count := range []int{1, 9, 10, 50, 99, 100, 101} {
+		m := wideModel{columns: make([]string, count), values: make([]any, count)}
+		for i := range m.columns {
+			m.columns[i] = fmt.Sprintf("col%d", i)
+			m.values[i] = int64(i)
+		}
+		r := &recorder{count: 1}
+		[[ if eq driver "postgres" ]]
+		err := InsertOne(context.Background(), r, &m)
+		[[ else ]]
+		_, err := InsertOne(context.Background(), r, &m)
+		[[ end ]]
+		if err != nil { t.Fatal(err) }
+		prefix := "INSERT INTO items (" + strings.Join(m.columns, ",") + ") VALUES ("
+		suffix := ";"
+		[[ if eq driver "postgres" ]]
+		suffix = " RETURNING " + strings.Join(m.columns, ",") + ";"
+		[[ end ]]
+		want := prefix + expectedPlaceholders(count, 0) + ")" + suffix
+		if r.query != want || !reflect.DeepEqual(r.args, m.values) {
+			t.Fatalf("InsertOne count=%d: got %s %v, want %s %v", count, r.query, r.args, want, m.values)
+		}
+		r = &recorder{count: 2}
+		if _, err := Insert(context.Background(), r, []wideModel{m, m}); err != nil { t.Fatal(err) }
+		want = prefix + expectedPlaceholders(count, 0) + "),(" + expectedPlaceholders(count, count) + ")" + suffix
+		wantArgs := append(append([]any{}, m.values...), m.values...)
+		if r.query != want || !reflect.DeepEqual(r.args, wantArgs) {
+			t.Fatalf("Insert count=%d: got %s %v, want %s %v", count, r.query, r.args, want, wantArgs)
+		}
+	}
+}
+
 func TestPaginationMaximumLimit(t *testing.T) {
 	for _, prev := range []bool{false, true} {
 		r := &recorder{count: 65536}
@@ -261,7 +370,7 @@ func TestCompositeUpsert(t *testing.T) {
 
 type plainStringWriter struct { io.StringWriter }
 
-func TestwriteJoin(t *testing.T) {
+func TestWriteJoin(t *testing.T) {
 	for _, values := range [][]string{nil, {}, {""}, {"id"}, {"id", "name"}, {"", "name", ""}, {"名字", "id"}} {
 		var builder strings.Builder
 		var stmt SqlStmt
@@ -279,7 +388,7 @@ func TestwriteJoin(t *testing.T) {
 
 var sqlSink string
 
-func BenchmarkwriteJoin(b *testing.B) {
+func BenchmarkWriteJoin(b *testing.B) {
 	cols := []string{"id", "name", "email", "created_at", "updated_at", "status", "account_id", "deleted_at"}
 	b.Run("JoinThenWrite", func(b *testing.B) {
 		b.ReportAllocs()
@@ -308,7 +417,7 @@ type postgresUpsertModel struct { model }
 func (postgresUpsertModel) Columns() []string { return []string{"id", "name", "note", "active"} }
 func (m postgresUpsertModel) Values() []any { return []any{m.ID, "Ada", "note", true} }
 func (postgresUpsertModel) SQLInsertColumns() string { return "id,name,note,active" }
-func (m postgresUpsertModel) SQLInsertValues() []any { return m.Values() }
+func (m postgresUpsertModel) InsertValues() []any { return m.Values() }
 func (postgresUpsertModel) SQLInsertPlaceholders(int) string { return "($1,$2,$3,$4)" }
 
 func TestPostgresUpsertSeparators(t *testing.T) {

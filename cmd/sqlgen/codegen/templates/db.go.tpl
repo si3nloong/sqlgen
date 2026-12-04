@@ -14,10 +14,206 @@
 // sqlPlaceholder contains the first 100 placeholders for this dialect.
 {{ if isStaticVar -}}
 const sqlPlaceholder = "?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?"
+{{ else if eq driver "mssql" -}}
+const sqlPlaceholder = "@p1,@p2,@p3,@p4,@p5,@p6,@p7,@p8,@p9,@p10,@p11,@p12,@p13,@p14,@p15,@p16,@p17,@p18,@p19,@p20,@p21,@p22,@p23,@p24,@p25,@p26,@p27,@p28,@p29,@p30,@p31,@p32,@p33,@p34,@p35,@p36,@p37,@p38,@p39,@p40,@p41,@p42,@p43,@p44,@p45,@p46,@p47,@p48,@p49,@p50,@p51,@p52,@p53,@p54,@p55,@p56,@p57,@p58,@p59,@p60,@p61,@p62,@p63,@p64,@p65,@p66,@p67,@p68,@p69,@p70,@p71,@p72,@p73,@p74,@p75,@p76,@p77,@p78,@p79,@p80,@p81,@p82,@p83,@p84,@p85,@p86,@p87,@p88,@p89,@p90,@p91,@p92,@p93,@p94,@p95,@p96,@p97,@p98,@p99,@p100"
 {{ else -}}
 const sqlPlaceholder = "$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57,$58,$59,$60,$61,$62,$63,$64,$65,$66,$67,$68,$69,$70,$71,$72,$73,$74,$75,$76,$77,$78,$79,$80,$81,$82,$83,$84,$85,$86,$87,$88,$89,$90,$91,$92,$93,$94,$95,$96,$97,$98,$99,$100"
 {{ end }}
 
+{{ if eq driver "mssql" }}
+type autoIncrKeyInserter interface {
+	sequel.AutoIncrKeyer
+	sequel.SingleInserter
+	ScanAutoIncr(int64) error
+}
+
+func InsertOne[T sequel.ColumnValuer, Ptr interface {
+	sequel.ColumnValuer
+	sequel.PtrScanner[T]
+}](ctx context.Context, db sequel.DB, model Ptr) (sql.Result, error) {
+	if v, ok := any(model).(autoIncrKeyInserter); ok {
+		query, args := v.InsertOneStmt()
+		var id int64
+		if err := db.QueryRowContext(ctx, query, args...).Scan(&id); err != nil {
+			return nil, err
+		}
+		return sequel.NewRowsAffectedResult(1), v.ScanAutoIncr(id)
+	}
+	if v, ok := any(model).(sequel.SingleInserter); ok {
+		query, args := v.InsertOneStmt()
+		return db.ExecContext(ctx, query, args...)
+	}
+	columns, args := mssqlInsertValues(model)
+	query := "INSERT INTO " + DbTable(model)
+	var identity interface{ ScanAutoIncr(int64) error }
+	if v, ok := any(model).(interface {
+		sequel.AutoIncrKeyer
+		ScanAutoIncr(int64) error
+	}); ok {
+		identity = v
+	}
+	if len(columns) > 0 {
+		query += " (" + strings.Join(columns, ",") + ")"
+	}
+	if identity != nil {
+		name, _, _ := any(model).(sequel.AutoIncrKeyer).PK()
+		query += " OUTPUT INSERTED." + name
+	}
+	if len(columns) == 0 {
+		query += " DEFAULT VALUES;"
+	} else {
+		query += " VALUES (" + sqlPlaceholders(len(args), 0) + ");"
+	}
+	if identity != nil {
+		var id int64
+		if err := db.QueryRowContext(ctx, query, args...).Scan(&id); err != nil {
+			return nil, err
+		}
+		return sequel.NewRowsAffectedResult(1), identity.ScanAutoIncr(id)
+	}
+	return db.ExecContext(ctx, query, args...)
+}
+
+func mssqlInsertValues[T sequel.ColumnValuer](model T) ([]string, []any) {
+	if v, ok := any(model).(sequel.Inserter); ok {
+		if v.SQLInsertColumns() == "" {
+			return nil, nil
+		}
+		return strings.Split(v.SQLInsertColumns(), ","), v.InsertValues()
+	}
+	columns, args := append([]string(nil), TableColumns(model)...), append([]any(nil), model.Values()...)
+	if key, ok := any(model).(sequel.AutoIncrKeyer); ok {
+		_, idx, _ := key.PK()
+		columns = append(columns[:idx], columns[idx+1:]...)
+		args = append(args[:idx], args[idx+1:]...)
+	}
+	return columns, args
+}
+
+// Insert batches within SQL Server's 1,000-row and 2,100-parameter limits.
+// Use a transaction when all batches must succeed atomically.
+func Insert[T sequel.ColumnValuer](ctx context.Context, db sequel.DB, data []T) (sql.Result, error) {
+	var total int64
+	for start := 0; start < len(data); {
+		columns, _ := mssqlInsertValues(data[start])
+		n := len(columns)
+		if n > 2100 {
+			return nil, fmt.Errorf("mssql: insert exceeds 2100 parameters")
+		}
+		batch := 1
+		if n > 0 {
+			batch = min(1000, 2100/n, len(data)-start)
+		}
+		query := "INSERT INTO " + DbTable(data[start])
+		args := make([]any, 0, n*batch)
+		if n == 0 {
+			query += " DEFAULT VALUES"
+		} else {
+			query += " (" + strings.Join(columns, ",") + ") VALUES "
+			for i := 0; i < batch; i++ {
+				if i > 0 {
+					query += ","
+				}
+				_, values := mssqlInsertValues(data[start+i])
+				if v, ok := any(data[start+i]).(sequel.Inserter); ok {
+					query += v.SQLInsertPlaceholders(i)
+				} else {
+					query += "(" + sqlPlaceholders(n, len(args)) + ")"
+				}
+				args = append(args, values...)
+			}
+		}
+		result, err := db.ExecContext(ctx, query+";", args...)
+		if err != nil {
+			return nil, err
+		}
+		count, err := result.RowsAffected()
+		if err != nil {
+			return nil, err
+		}
+		total += count
+		start += batch
+	}
+	return sequel.NewRowsAffectedResult(total), nil
+}
+
+// UpsertOne uses HOLDLOCK to serialize competing inserts of the same key.
+func UpsertOne[T sequel.KeyValuer, Ptr sequel.KeyValueScanner[T]](ctx context.Context, db sequel.DB, model Ptr, override bool, omittedFields ...string) (sql.Result, error) {
+	return mssqlUpsert(ctx, db, model, override, omittedFields...)
+}
+
+func mssqlUpsert(ctx context.Context, db sequel.DB, model sequel.KeyValuer, override bool, omittedFields ...string) (sql.Result, error) {
+	columns, args := TableColumns(model), model.Values()
+	var keys []string
+	switch v := any(model).(type) {
+	case sequel.PrimaryKeyer:
+		name, _, _ := v.PK()
+		keys = []string{name}
+	case sequel.CompositeKeyer:
+		keys, _, _ = v.CompositeKey()
+	default:
+		return nil, fmt.Errorf("mssql: upsert requires a primary key")
+	}
+	if len(columns) == 0 || len(columns) != len(args) || len(args) > 2100 {
+		return nil, fmt.Errorf("mssql: invalid upsert column count")
+	}
+	query := "MERGE INTO " + DbTable(model) + " WITH (HOLDLOCK) AS target USING (VALUES (" + sqlPlaceholders(len(args), 0) + ")) AS source (" + strings.Join(columns, ",") + ") ON "
+	for i, key := range keys {
+		if i > 0 {
+			query += " AND "
+		}
+		query += "target." + key + " = source." + key
+	}
+	omitted := make(map[string]bool)
+	for _, key := range keys {
+		omitted[key] = true
+	}
+	for _, col := range omittedFields {
+		omitted[col] = true
+	}
+	insertCols, _ := mssqlInsertValues(model)
+	var sets []string
+	rawColumns := model.Columns()
+	for _, col := range insertCols {
+		skip := omitted[col]
+		for i, name := range columns {
+			if name == col && omitted[rawColumns[i]] {
+				skip = true
+			}
+		}
+		if !skip {
+			sets = append(sets, "target."+col+" = source."+col)
+		}
+	}
+	if override && len(sets) > 0 {
+		query += " WHEN MATCHED THEN UPDATE SET " + strings.Join(sets, ",")
+	}
+	if len(insertCols) == 0 {
+		return nil, fmt.Errorf("mssql: upsert requires an insertable column")
+	}
+	query += " WHEN NOT MATCHED THEN INSERT (" + strings.Join(insertCols, ",") + ") VALUES (source." + strings.Join(insertCols, ",source.") + ");"
+	return db.ExecContext(ctx, query, args...)
+}
+
+func Upsert[T interface {
+	sequel.Keyer
+	sequel.Inserter
+}, Ptr sequel.PtrScanner[T]](ctx context.Context, db sequel.DB, data []T, override bool, omittedFields ...string) (sql.Result, error) {
+	var total int64
+	for i := range data {
+		result, err := mssqlUpsert(ctx, db, data[i], override, omittedFields...)
+		if err != nil {
+			return nil, err
+		}
+		count, err := result.RowsAffected()
+		if err != nil {
+			return nil, err
+		}
+		total += count
+	}
+	return sequel.NewRowsAffectedResult(total), nil
+}
+{{ else }}
 {{ if eq driver "postgres" -}}
 {{- /* postgres */ -}}
 func InsertOne[T sequel.ColumnValuer, Ptr interface {
@@ -38,7 +234,7 @@ func InsertOne[T sequel.ColumnValuer, Ptr interface {
 		stmt.WriteString(" RETURNING ")
 		writeJoin(stmt, TableColumns(model))
 		stmt.WriteString(";")
-		row := db.QueryRowContext(ctx, stmt.String(), v.SQLInsertValues()...)
+		row := db.QueryRowContext(ctx, stmt.String(), v.InsertValues()...)
 		strpool.ReleaseString(stmt) // Cleanup
 		return row.Scan(model.Addrs()...)
 	default:
@@ -94,7 +290,7 @@ func InsertOne[T sequel.ColumnValuer, Ptr interface {
 		stmt.WriteString(" VALUES ")
 		stmt.WriteString(v.SQLInsertPlaceholders(0))
 		stmt.WriteString(";")
-		result, err := db.ExecContext(ctx, stmt.String(), v.SQLInsertValues()...)
+		result, err := db.ExecContext(ctx, stmt.String(), v.InsertValues()...)
 		strpool.ReleaseString(stmt) // Cleanup
 		return result, err
 	default:
@@ -853,6 +1049,8 @@ func Upsert[T interface {
 }
 {{ end }}
 
+{{ end }}
+
 // FindByPK is to find single record using primary key.
 func FindByPK[T sequel.KeyScanner, Ptr sequel.KeyPtrScanner[T]](ctx context.Context, db sequel.DB, model Ptr) error {
 	switch v := any(model).(type) {
@@ -862,13 +1060,13 @@ func FindByPK[T sequel.KeyScanner, Ptr sequel.KeyPtrScanner[T]](ctx context.Cont
 	case sequel.PrimaryKeyer:
 		pkName, _, pk := v.PK()
 		stmt := strpool.AcquireString()
-		stmt.WriteString("SELECT ")
+		stmt.WriteString("SELECT {{ if eq driver "mssql" }}TOP (1) {{ end }}")
 		writeJoin(stmt, TableColumns(model))
 		stmt.WriteString(" FROM ")
 		stmt.WriteString(DbTable(model))
 		stmt.WriteString(" WHERE ")
 		stmt.WriteString(pkName)
-		stmt.WriteString(" = {{ quoteVar 1 }} LIMIT 1;")
+		stmt.WriteString(" = {{ quoteVar 1 }}{{ if ne driver "mssql" }} LIMIT 1{{ end }};")
 		row := db.QueryRowContext(ctx, stmt.String(), pk)
 		strpool.ReleaseString(stmt)
 		return row.Scan(model.Addrs()...)
@@ -876,29 +1074,41 @@ func FindByPK[T sequel.KeyScanner, Ptr sequel.KeyPtrScanner[T]](ctx context.Cont
 		keyNames, _, keys := v.CompositeKey()
 		{{ if isStaticVar -}}
 		stmt := strpool.AcquireString()
-		stmt.WriteString("SELECT ")
+		stmt.WriteString("SELECT {{ if eq driver "mssql" }}TOP (1) {{ end }}")
 		writeJoin(stmt, TableColumns(model))
 		stmt.WriteString(" FROM ")
 		stmt.WriteString(DbTable(model))
+		{{ if eq driver "mssql" -}}
+		stmt.WriteString(" WHERE ")
+		writeKeyPredicate(stmt, keyNames, 0)
+		stmt.WriteString(";")
+		{{ else -}}
 		stmt.WriteString(" WHERE (")
 		writeJoin(stmt, keyNames)
 		stmt.WriteString(") = (")
 		stmt.WriteString(sqlPlaceholders(len(keyNames), 0))
-		stmt.WriteString(") LIMIT 1;")
+		stmt.WriteString("){{ if ne driver "mssql" }} LIMIT 1{{ end }};")
+		{{ end -}}
 		row := db.QueryRowContext(ctx, stmt.String(), keys...)
 		strpool.ReleaseString(stmt)
 		return row.Scan(model.Addrs()...)
 		{{ else -}}
 		stmt := strpool.AcquireString()
-		stmt.WriteString("SELECT ")
+		stmt.WriteString("SELECT {{ if eq driver "mssql" }}TOP (1) {{ end }}")
 		writeJoin(stmt, TableColumns(model))
 		stmt.WriteString(" FROM ")
 		stmt.WriteString(DbTable(model))
+		{{ if eq driver "mssql" -}}
+		stmt.WriteString(" WHERE ")
+		writeKeyPredicate(stmt, keyNames, 0)
+		stmt.WriteString(";")
+		{{ else -}}
 		stmt.WriteString(" WHERE (")
 		writeJoin(stmt, keyNames)
 		stmt.WriteString(") = (")
 		stmt.WriteString(sqlPlaceholders(len(keyNames), 0))
-		stmt.WriteString(") LIMIT 1;")
+		stmt.WriteString("){{ if ne driver "mssql" }} LIMIT 1{{ end }};")
+		{{ end -}}
 		row := db.QueryRowContext(ctx, stmt.String(), keys...)
 		strpool.ReleaseString(stmt)
 		return row.Scan(model.Addrs()...)
@@ -941,7 +1151,7 @@ func UpdateByPK[T sequel.KeyValuer](ctx context.Context, db sequel.DB, model T) 
 		stmt.WriteString(" = ")
 		stmt.WriteString(wrapVar(noOfColumn + 1))
 		stmt.WriteString(";")
-		result, err := db.ExecContext(ctx, stmt.String(), append(values, pk)...)
+		result, err := db.ExecContext(ctx, stmt.String(), values...)
 		strpool.ReleaseString(stmt)
 		return result, err
 		{{ end -}}
@@ -973,11 +1183,17 @@ func UpdateByPK[T sequel.KeyValuer](ctx context.Context, db sequel.DB, model T) 
 			stmt.WriteString(" = ")
 			stmt.WriteString(wrapVar(i + 1))
 		}
+		{{ if eq driver "mssql" -}}
+		stmt.WriteString(" WHERE ")
+		writeKeyPredicate(stmt, keyNames, noOfColumn)
+		stmt.WriteString(";")
+		{{ else -}}
 		stmt.WriteString(" WHERE (")
 		writeJoin(stmt, keyNames)
 		stmt.WriteString(") = (")
 		stmt.WriteString(sqlPlaceholders(len(keyNames), noOfColumn))
 		stmt.WriteString(");")
+		{{ end -}}
 		args = append(args, values...)
 		return db.ExecContext(ctx, stmt.String(), append(args, keys...)...)
 		{{ end -}}
@@ -1009,11 +1225,17 @@ func DeleteByPK[T sequel.KeyValuer](ctx context.Context, db sequel.DB, model T) 
 		stmt := strpool.AcquireString()
 		stmt.WriteString("DELETE FROM ")
 		stmt.WriteString(DbTable(model))
+		{{ if eq driver "mssql" -}}
+		stmt.WriteString(" WHERE ")
+		writeKeyPredicate(stmt, keyNames, 0)
+		stmt.WriteString(";")
+		{{ else -}}
 		stmt.WriteString(" WHERE (")
 		writeJoin(stmt, keyNames)
 		stmt.WriteString(") = (")
 		stmt.WriteString(sqlPlaceholders(len(keyNames), 0))
 		stmt.WriteString(");")
+		{{ end -}}
 		result, err := db.ExecContext(ctx, stmt.String(), keys...)
 		strpool.ReleaseString(stmt)
 		return result, err
@@ -1021,11 +1243,17 @@ func DeleteByPK[T sequel.KeyValuer](ctx context.Context, db sequel.DB, model T) 
 		stmt := strpool.AcquireString()
 		stmt.WriteString("DELETE FROM ")
 		stmt.WriteString(DbTable(model))
+		{{ if eq driver "mssql" -}}
+		stmt.WriteString(" WHERE ")
+		writeKeyPredicate(stmt, keyNames, 0)
+		stmt.WriteString(";")
+		{{ else -}}
 		stmt.WriteString(" WHERE (")
 		writeJoin(stmt, keyNames)
 		stmt.WriteString(") = (")
 		stmt.WriteString(sqlPlaceholders(len(keyNames), 0))
 		stmt.WriteString(");")
+		{{ end -}}
 		result, err := db.ExecContext(ctx, stmt.String(), keys...)
 		strpool.ReleaseString(stmt) // Clean up
 		keys = nil // Clean up
@@ -1053,6 +1281,9 @@ const (
 const lockModeNames = "FOR UPDATEFOR NO KEY UPDATEFOR SHAREFOR KEY SHARE"
 
 var lockModeIndex = [...]uint8{0, 10, 27, 36, 49}
+{{ else if eq driver "mssql" -}}
+const lockModeNames = "WITH (UPDLOCK, ROWLOCK)WITH (HOLDLOCK, ROWLOCK)"
+var lockModeIndex = [...]uint8{0, 23, 47}
 {{ else -}}
 const lockModeNames = "FOR UPDATEFOR SHARE"
 
@@ -1075,36 +1306,53 @@ func FindByPKWithLock[T sequel.KeyScanner, Ptr sequel.KeyPtrScanner[T]](ctx cont
 	switch v := any(model).(type) {
 	case sequel.PrimaryKeyer:
 		pkName, _, pk := v.PK()
-		stmt.WriteString("SELECT ")
+		stmt.WriteString("SELECT {{ if eq driver "mssql" }}TOP (1) {{ end }}")
 		writeJoin(stmt, TableColumns(model))
 		stmt.WriteString(" FROM ")
 		stmt.WriteString(DbTable(model))
+		{{ if eq driver "mssql" -}}
+		stmt.WriteString(" ")
+		stmt.WriteString(locker.SQLLock())
+		{{ end -}}
 		stmt.WriteString(" WHERE ")
 		stmt.WriteString(pkName)
-		stmt.WriteString(" = {{ quoteVar 1 }} LIMIT 1 ")
+		stmt.WriteString(" = {{ quoteVar 1 }}{{ if ne driver "mssql" }} LIMIT 1{{ end }} ")
+		{{ if ne driver "mssql" -}}
 		stmt.WriteString(locker.SQLLock())
+		{{ end -}}
 		stmt.WriteString(";")
 		row := tx.QueryRowContext(ctx, stmt.String(), pk)
 		strpool.ReleaseString(stmt)
 		return row.Scan(model.Addrs()...)
 	case sequel.CompositeKeyer:
 		keyNames, _, keys := v.CompositeKey()
-		stmt.WriteString("SELECT ")
+		stmt.WriteString("SELECT {{ if eq driver "mssql" }}TOP (1) {{ end }}")
 		writeJoin(stmt, TableColumns(model))
 		stmt.WriteString(" FROM ")
 		stmt.WriteString(DbTable(model))
+		{{ if eq driver "mssql" -}}
+		stmt.WriteString(" ")
+		stmt.WriteString(locker.SQLLock())
+		{{ end -}}
+		{{ if eq driver "mssql" -}}
+		stmt.WriteString(" WHERE ")
+		writeKeyPredicate(stmt, keyNames, 0)
+		{{ else -}}
 		stmt.WriteString(" WHERE (")
 		writeJoin(stmt, keyNames)
 		{{ if isStaticVar -}}
 		stmt.WriteString(") = (")
 		stmt.WriteString(sqlPlaceholders(len(keyNames), 0))
-		stmt.WriteString(") LIMIT 1 ")
+		stmt.WriteString("){{ if ne driver "mssql" }} LIMIT 1{{ end }} ")
 		{{ else -}}
 		stmt.WriteString(") = (")
 		stmt.WriteString(sqlPlaceholders(len(keyNames), 0))
-		stmt.WriteString(") LIMIT 1 ")
+		stmt.WriteString("){{ if ne driver "mssql" }} LIMIT 1{{ end }} ")
 		{{ end -}}
+		{{ end -}}
+		{{ if ne driver "mssql" -}}
 		stmt.WriteString(locker.SQLLock())
+		{{ end -}}
 		stmt.WriteString(";")
 		row := tx.QueryRowContext(ctx, stmt.String(), keys...)
 		strpool.ReleaseString(stmt)
@@ -1163,6 +1411,9 @@ func (r *Pager[T, Ptr]) Prev(ctx context.Context, db sequel.DB, cursor ...T) ite
 				}
 			}
 
+{{ if eq driver "mssql" }}
+ if err = r.writePage(stmt, v, hasCursor, true); err != nil { yield(nil, err); return }
+{{ else }}
 			stmt.WriteString("SELECT ")
 			writeJoin(stmt, TableColumns(v))
 			stmt.WriteString(" FROM ")
@@ -1291,6 +1542,7 @@ func (r *Pager[T, Ptr]) Prev(ctx context.Context, db sequel.DB, cursor ...T) ite
 			stmt.WriteString(strconv.Itoa(maxLimit+1))
 			stmt.WriteString(";")
 
+{{ end }}
 			rows, err = db.QueryContext(ctx, stmt.Query(), stmt.Args()...)
 			stmt.Reset()
 			if err != nil {
@@ -1360,6 +1612,9 @@ func (r *Pager[T, Ptr]) Next(ctx context.Context, db sequel.DB, cursor ...T) ite
 				}
 			}
 
+{{ if eq driver "mssql" }}
+ if err = r.writePage(stmt, v, hasCursor, false); err != nil { yield(nil, err); return }
+{{ else }}
 			stmt.WriteString("SELECT ")
 			writeJoin(stmt, TableColumns(v))
 			stmt.WriteString(" FROM ")
@@ -1495,6 +1750,7 @@ func (r *Pager[T, Ptr]) Next(ctx context.Context, db sequel.DB, cursor ...T) ite
 			stmt.WriteString(strconv.Itoa(maxLimit+1))
 			stmt.WriteString(";")
 
+{{ end }}
 			rows, err = db.QueryContext(ctx, stmt.Query(), stmt.Args()...)
 			stmt.Reset()
 			if err != nil {
@@ -1660,6 +1916,17 @@ func (s SelectStmt) WriteSQL(w sequel.Stmt) error {
 			}
 		}
 	}
+	{{ if eq driver "mssql" -}}
+	if s.Limit > 0 || s.Offset > 0 {
+		if len(s.OrderBy) == 0 { 
+			w.WriteString(" ORDER BY (SELECT NULL)") 
+		}
+		w.WriteString(" OFFSET " + strconv.FormatUint(s.Offset, 10) + " ROWS")
+		if s.Limit > 0 {
+			w.WriteString(" FETCH NEXT " + strconv.Itoa(int(s.Limit)) + " ROWS ONLY")
+		}
+	}
+	{{ else -}}
 	if s.Limit > 0 {
 		w.WriteString(" LIMIT ")
 		w.WriteString(strconv.Itoa((int)(s.Limit)))
@@ -1668,6 +1935,7 @@ func (s SelectStmt) WriteSQL(w sequel.Stmt) error {
 		w.WriteString(" OFFSET ")
 		w.WriteString(strconv.FormatUint(s.Offset, 10))
 	}
+	{{ end -}}
 	w.WriteString(";")
 	return nil
 }
@@ -1762,7 +2030,7 @@ func (s SelectOneStmt) WriteSQL(w sequel.Stmt) error {
 		return fmt.Errorf("missing table name for SELECT statement")
 	}
 
-	w.WriteString("SELECT ")
+	w.WriteString("SELECT {{ if eq driver "mssql" }}TOP (1) {{ end }}")
 	if len(s.Select) > 0 {
 		writeJoin(w, s.Select)
 	} else {
@@ -1799,7 +2067,7 @@ func (s SelectOneStmt) WriteSQL(w sequel.Stmt) error {
 			}
 		}
 	}
-	w.WriteString(" LIMIT 1;")
+	w.WriteString("{{ if ne driver "mssql" }} LIMIT 1{{ end }};")
 	return nil
 }
 
@@ -1856,7 +2124,11 @@ func (s UpdateStmt) WriteSQL(w sequel.Stmt) error {
 	if s.Table == "" {
 		return fmt.Errorf("missing table name for UPDATE statement")
 	}
-	w.WriteString("UPDATE ")
+	{{ if eq driver "mssql" }}
+ if len(s.OrderBy) > 0 { return fmt.Errorf("mssql: UPDATE does not support ORDER BY") }
+ w.WriteString("UPDATE ")
+ if s.Limit > 0 { w.WriteString("TOP (" + strconv.Itoa(int(s.Limit)) + ") ") }
+{{ else }}w.WriteString("UPDATE "){{ end }}
 	w.WriteString(s.Table)
 	if len(s.Set) > 0 {
 		w.WriteString(" SET ")
@@ -1891,7 +2163,7 @@ func (s UpdateStmt) WriteSQL(w sequel.Stmt) error {
 			}
 		}
 	}
-	{{ if ne driver "postgres" -}}
+	{{ if and (ne driver "postgres") (ne driver "mssql") -}}
 	{{- /* postgres */ -}}
 	if s.Limit > 0 {
 		w.WriteString(" LIMIT ")
@@ -1907,7 +2179,12 @@ func (s DeleteStmt) WriteSQL(w sequel.Stmt) error {
 	if s.FromTable == "" {
 		return fmt.Errorf("missing table name for DELETE FROM statement")
 	}
-	w.WriteString("DELETE FROM ")
+	{{ if eq driver "mssql" }}
+ if len(s.OrderBy) > 0 { return fmt.Errorf("mssql: DELETE does not support ORDER BY") }
+ w.WriteString("DELETE ")
+ if s.Limit > 0 { w.WriteString("TOP (" + strconv.Itoa(int(s.Limit)) + ") ") }
+ w.WriteString("FROM ")
+{{ else }}w.WriteString("DELETE FROM "){{ end }}
 	w.WriteString(s.FromTable)
 	if s.Where != nil {
 		w.WriteString(" WHERE ")
@@ -1927,7 +2204,7 @@ func (s DeleteStmt) WriteSQL(w sequel.Stmt) error {
 			}
 		}
 	}
-	{{ if ne driver "postgres" -}}
+	{{ if and (ne driver "postgres") (ne driver "mssql") -}}
 	{{- /* postgres */ -}}
 	if s.Limit > 0 {
 		w.WriteString(" LIMIT ")
@@ -2033,7 +2310,9 @@ func (s *SqlStmt) WriteString(v string) (int, error) {
 func (s *SqlStmt) Quote(v string) string {
 	{{ if eq driver "postgres" -}}
 	return pgutil.Quote(v)
-	{{ else -}}
+	{{ else if eq driver "mssql" -}}
+ return "N'" + strings.ReplaceAll(v, "'", "''") + "'"
+{{ else -}}
 	return strconv.Quote(v)
 	{{ end -}}
 }
@@ -2150,10 +2429,10 @@ func sqlPlaceholders(noOfArgs, offset int) string {
 // sqlPlaceholderEnd is the exclusive end of placeholder n (1 <= n <= 100).
 func sqlPlaceholderEnd(n int) int {
 	if n < 10 {
-		return n*3 - 1 // One digit, plus '$' and the separating comma.
+		return n*{{ if eq driver "mssql" }}4{{ else }}3{{ end }} - 1 // One digit, the parameter prefix, and the separating comma.
 	}
 	if n < 100 {
-		return n*4 - 10 // The first nine placeholders have one fewer digit.
+		return n*{{ if eq driver "mssql" }}5{{ else }}4{{ end }} - 10 // The first nine placeholders have one fewer digit.
 	}
 	return len(sqlPlaceholder)
 }
@@ -2244,3 +2523,118 @@ func writeJoin(w io.StringWriter, values []string) {
 		w.WriteString(value)
 	}
 }
+
+{{ if eq driver "mssql" }}
+func writeKeyPredicate(w io.StringWriter, names []string, offset int) {
+ for i, name := range names {
+  if i > 0 { w.WriteString(" AND ") }
+  w.WriteString(name + " = " + wrapVar(offset+i+1))
+ }
+}
+{{ end }}
+
+{{ if eq driver "mssql" }}
+func (r *Pager[T, Ptr]) writePage(stmt *SqlStmt, model T, hasCursor, reverse bool) error {
+	columns := TableColumns(model)
+	values := model.Values()
+	names := append([]string(nil), model.Columns()...)
+	indexes := make(map[string]int, len(names)*2)
+	for i, name := range names {
+		indexes[name] = i
+		indexes[columns[i]] = i
+	}
+	order := append([]sequel.OrderByClause(nil), r.stmt.OrderBy...)
+	for _, col := range order {
+		if _, ok := indexes[col.ColumnName()]; !ok {
+			return fmt.Errorf("mssql: unknown cursor column %q", col.ColumnName())
+		}
+	}
+	var keys []string
+	switch v := any(model).(type) {
+	case sequel.PrimaryKeyer:
+		key, _, _ := v.PK()
+		keys = []string{key}
+	case sequel.CompositeKeyer:
+		keys, _, _ = v.CompositeKey()
+	default:
+		return fmt.Errorf("mssql: pagination requires a primary key")
+	}
+	asc := true
+	if len(order) > 0 {
+		asc = order[len(order)-1].Asc()
+	}
+	for _, key := range keys {
+		found := false
+		for _, col := range order {
+			if indexes[col.ColumnName()] == indexes[key] {
+				found = true
+				break
+			}
+		}
+		if !found {
+			order = append(order, sequel.OrderByColumn(key, asc))
+		}
+	}
+	stmt.WriteString("SELECT ")
+	writeJoin(stmt, columns)
+	stmt.WriteString(" FROM ")
+	if r.stmt.FromTable != "" {
+		stmt.WriteString(r.stmt.FromTable)
+	} else {
+		stmt.WriteString(DbTable(model))
+	}
+	if r.stmt.Where != nil {
+		stmt.WriteString(" WHERE (")
+		r.stmt.Where(stmt)
+		stmt.WriteString(")")
+	}
+	if hasCursor {
+		if r.stmt.Where != nil {
+			stmt.WriteString(" AND ")
+		} else {
+			stmt.WriteString(" WHERE ")
+		}
+		stmt.WriteString("(")
+		for i, col := range order {
+			if i > 0 {
+				stmt.WriteString(" OR ")
+			}
+			stmt.WriteString("(")
+			for j := 0; j < i; j++ {
+				idx, ok := indexes[order[j].ColumnName()]
+				if !ok {
+					return fmt.Errorf("mssql: unknown cursor column %q", order[j].ColumnName())
+				}
+				stmt.WriteString(order[j].ColumnName() + " = " + stmt.Var(values[idx]) + " AND ")
+			}
+			idx, ok := indexes[col.ColumnName()]
+			if !ok {
+				return fmt.Errorf("mssql: unknown cursor column %q", col.ColumnName())
+			}
+			op := ">"
+			if col.Asc() == reverse {
+				op = "<"
+			}
+			if i == len(order)-1 {
+				op += "="
+			}
+			stmt.WriteString(col.ColumnName() + " " + op + " " + stmt.Var(values[idx]) + ")")
+		}
+		stmt.WriteString(")")
+	}
+	stmt.WriteString(" ORDER BY ")
+	for i, col := range order {
+		if i > 0 {
+			stmt.WriteString(",")
+		}
+		stmt.WriteString(col.ColumnName())
+		if col.Asc() == reverse {
+			stmt.WriteString(" DESC")
+		} else {
+			stmt.WriteString(" ASC")
+		}
+	}
+	stmt.WriteString(" OFFSET 0 ROWS FETCH NEXT " + strconv.Itoa(int(r.stmt.Limit)+1) + " ROWS ONLY;")
+	return nil
+}
+{{ end }}

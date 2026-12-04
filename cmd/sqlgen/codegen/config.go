@@ -9,6 +9,7 @@ import (
 	"github.com/si3nloong/sqlgen/cmd/sqlgen/internal/fileutil"
 	"github.com/si3nloong/sqlgen/cmd/sqlgen/internal/strfmt"
 
+	_ "github.com/si3nloong/sqlgen/cmd/sqlgen/codegen/dialect/mssql"
 	_ "github.com/si3nloong/sqlgen/cmd/sqlgen/codegen/dialect/mysql"
 	_ "github.com/si3nloong/sqlgen/cmd/sqlgen/codegen/dialect/postgres"
 	_ "github.com/si3nloong/sqlgen/cmd/sqlgen/codegen/dialect/sqlite"

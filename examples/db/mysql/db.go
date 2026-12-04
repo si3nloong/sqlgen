@@ -57,7 +57,7 @@ func InsertOne[T sequel.ColumnValuer, Ptr interface {
 		stmt.WriteString(" VALUES ")
 		stmt.WriteString(v.SQLInsertPlaceholders(0))
 		stmt.WriteString(";")
-		result, err := db.ExecContext(ctx, stmt.String(), v.SQLInsertValues()...)
+		result, err := db.ExecContext(ctx, stmt.String(), v.InsertValues()...)
 		strpool.ReleaseString(stmt) // Cleanup
 		return result, err
 	default:

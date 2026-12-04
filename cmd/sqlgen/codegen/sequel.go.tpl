@@ -99,7 +99,7 @@ type Inserter interface {
 	Columner
 	Valuer
 	SQLInsertColumns() string
-	SQLInsertValues() []any
+	InsertValues() []any
 	SQLInsertPlaceholders(row int) string
 }
 

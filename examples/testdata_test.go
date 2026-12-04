@@ -14,7 +14,7 @@ import (
 func TestAll(t *testing.T) {
 	const rootDir = "./testcase"
 
-	if err := codegen.Generate(&codegen.Config{
+	require.NoError(t, codegen.Generate(&codegen.Config{
 		Source:     []string{rootDir + "/**/*.go"},
 		SkipHeader: true,
 		// Driver:     codegen.Postgres,
@@ -43,11 +43,9 @@ func TestAll(t *testing.T) {
 				Valuer:   "{{.}}.String()",
 			},
 		},
-	}); err != nil {
-		t.Fatal(err)
-	}
+	}))
 
-	if err := codegen.Generate(&codegen.Config{
+	require.NoError(t, codegen.Generate(&codegen.Config{
 		Source:     []string{},
 		SkipHeader: true,
 		Driver:     codegen.Postgres,
@@ -55,11 +53,9 @@ func TestAll(t *testing.T) {
 			Package: "postgresdb",
 			Dir:     "./db/postgres",
 		},
-	}); err != nil {
-		t.Fatal(err)
-	}
+	}))
 
-	if err := codegen.Generate(&codegen.Config{
+	require.NoError(t, codegen.Generate(&codegen.Config{
 		Source:     []string{},
 		SkipHeader: true,
 		Driver:     codegen.Sqlite,
@@ -67,9 +63,17 @@ func TestAll(t *testing.T) {
 			Package: "sqlite",
 			Dir:     "./db/sqlite",
 		},
-	}); err != nil {
-		t.Fatal(err)
-	}
+	}))
+
+	require.NoError(t, codegen.Generate(&codegen.Config{
+		Source:     []string{},
+		SkipHeader: true,
+		Driver:     codegen.MsSQL,
+		Database: &codegen.DatabaseConfig{
+			Package: "mssql",
+			Dir:     "./db/mssql",
+		},
+	}))
 
 	// Re-generate all files
 	if err := generateModel(t, rootDir); err != nil {

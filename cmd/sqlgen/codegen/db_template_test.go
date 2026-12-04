@@ -28,7 +28,7 @@ func TestDatabaseTemplate(t *testing.T) {
 		}
 	}
 	write(filepath.Join(dir, "go.mod"), []byte("module dbtest\n\ngo 1.27\n\nrequire github.com/si3nloong/sqlgen v0.0.0\nreplace github.com/si3nloong/sqlgen => "+strconv.Quote(root)+"\n"))
-	for _, dialect := range []string{"mysql", "sqlite", "postgres"} {
+	for _, dialect := range []string{"mysql", "sqlite", "postgres", "mssql"} {
 		dest := filepath.Join(dir, dialect)
 		if err := os.Mkdir(dest, 0700); err != nil {
 			t.Fatal(err)
@@ -39,13 +39,19 @@ func TestDatabaseTemplate(t *testing.T) {
 			"reserveImport": func(p string) string { importPaths = append(importPaths, strconv.Quote(p)); return "" },
 			"quote":         strconv.Quote,
 			"quoteVar": func(i int) string {
+				if dialect == "mssql" {
+					return fmt.Sprintf("@p%d", i)
+				}
 				if dialect == "postgres" {
 					return fmt.Sprintf("$%d", i)
 				}
 				return "?"
 			},
-			"isStaticVar": func() bool { return dialect != "postgres" },
+			"isStaticVar": func() bool { return dialect != "postgres" && dialect != "mssql" },
 			"varRune": func() string {
+				if dialect == "mssql" {
+					return "@p"
+				}
 				if dialect == "postgres" {
 					return "$"
 				}
@@ -66,6 +72,14 @@ func TestDatabaseTemplate(t *testing.T) {
 			t.Fatalf("%s: %v", dialect, err)
 		}
 		write(filepath.Join(dest, "db.go"), source)
+		if dialect == "mssql" {
+			tests, err := os.ReadFile("testdata/mssql_test.go.tpl")
+			if err != nil {
+				t.Fatal(err)
+			}
+			write(filepath.Join(dest, "db_test.go"), tests)
+			continue
+		}
 		tests, err := template.New("db_regression_test.go.tpl").Delims("[[", "]]").Funcs(funcs).ParseFiles("testdata/db_regression_test.go.tpl")
 		if err != nil {
 			t.Fatal(err)

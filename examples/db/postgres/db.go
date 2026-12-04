@@ -43,7 +43,7 @@ func InsertOne[T sequel.ColumnValuer, Ptr interface {
 		stmt.WriteString(" RETURNING ")
 		writeJoin(stmt, TableColumns(model))
 		stmt.WriteString(";")
-		row := db.QueryRowContext(ctx, stmt.String(), v.SQLInsertValues()...)
+		row := db.QueryRowContext(ctx, stmt.String(), v.InsertValues()...)
 		strpool.ReleaseString(stmt) // Cleanup
 		return row.Scan(model.Addrs()...)
 	default:
@@ -495,7 +495,7 @@ func UpdateByPK[T sequel.KeyValuer](ctx context.Context, db sequel.DB, model T) 
 		stmt.WriteString(" = ")
 		stmt.WriteString(wrapVar(noOfColumn + 1))
 		stmt.WriteString(";")
-		result, err := db.ExecContext(ctx, stmt.String(), append(values, pk)...)
+		result, err := db.ExecContext(ctx, stmt.String(), values...)
 		strpool.ReleaseString(stmt)
 		return result, err
 	case sequel.CompositeKeyer:
@@ -1618,7 +1618,7 @@ func sqlPlaceholders(noOfArgs, offset int) string {
 // sqlPlaceholderEnd is the exclusive end of placeholder n (1 <= n <= 100).
 func sqlPlaceholderEnd(n int) int {
 	if n < 10 {
-		return n*3 - 1 // One digit, plus '$' and the separating comma.
+		return n*3 - 1 // One digit, the parameter prefix, and the separating comma.
 	}
 	if n < 100 {
 		return n*4 - 10 // The first nine placeholders have one fewer digit.

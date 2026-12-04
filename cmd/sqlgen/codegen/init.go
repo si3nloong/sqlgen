@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"text/template"
 
 	"github.com/goccy/go-yaml"
@@ -24,7 +25,7 @@ func Init(cfg *Config) error {
 
 	if err := yaml.NewEncoder(f, yaml.WithComment(yaml.CommentMap{
 		"$.src":               []*yaml.Comment{yaml.HeadComment(" Where are all the model files located? Globs are supported eg: src/**/*.go")},
-		"$.driver":            []*yaml.Comment{yaml.HeadComment(` Optional: possibly values : "mysql", "postgres" or "sqlite". Default value is "mysql".`)},
+		"$.driver":            []*yaml.Comment{yaml.HeadComment(` Optional: possibly values : "mysql", "postgres", "sqlite" or "mssql". Default value is "mysql".`)},
 		"$.naming_convention": []*yaml.Comment{yaml.HeadComment(` Optional: possibly values : "snake_case", "camelCase" or "PascalCase". Default value is "snake_case".`)},
 		"$.struct_tag":        []*yaml.Comment{yaml.HeadComment(` Optional: the struct tag for "sqlgen" to read from. Default is "sql".`)},
 		"$.quote_identifier":  []*yaml.Comment{yaml.HeadComment(` Optional: whether to quote the table or column name. Default value is "false"`)},
@@ -63,7 +64,7 @@ func renderTemplate(
 		},
 		"reserveImport": reserveImport(impPkg),
 		"varRune": func() string {
-			return string(g.dialect.VarRune())
+			return strings.TrimSuffix(g.dialect.QuoteVar(0), "0")
 		},
 	}).ParseFS(codegenTemplates, "templates/"+tmplName)
 	if err != nil {

@@ -56,7 +56,7 @@ func newGenerator(cfg *Config, d dialect.Dialect) (*Generator, error) {
 	switch d.QuoteRune() {
 	case '"':
 		gen.quoteRune = '`'
-	case '`':
+	case '`', '[':
 		gen.quoteRune = '"'
 	default:
 		return nil, fmt.Errorf(`sqlgen: invalid quote character %q for string`, d.QuoteRune())
@@ -280,8 +280,16 @@ loop:
 		if !t.Readonly {
 			insertColumns := t.InsertColumns()
 			if noOfCols := len(insertColumns); noOfCols > 0 {
+				if g.config.Driver == MsSQL {
+					fprintfln(w, "func (v %s) InsertValues() []any {", t.GoName)
+					fmt.Fprint(w, "return []any{")
+					for _, col := range insertColumns {
+						fmt.Fprint(w, g.getOrValue(importPkgs, "v", col), ",")
+					}
+					fprintfln(w, "}}")
+				}
 				// If the insertable columns is not tally with the table columns means the struct has readonly columns
-				if noOfCols != len(t.Columns) {
+				if noOfCols != len(t.Columns) || g.config.Driver == MsSQL {
 					fprintfln(w, "func (%s) SQLInsertColumns() string {", t.GoName)
 					stmt := strpool.AcquireString()
 					stmt.WriteString(g.MustQuoteIdentifier(insertColumns[0].Name()))
@@ -299,10 +307,10 @@ loop:
 					fprintfln(w, `return "(%s)" // %d`, strings.Repeat(","+g.dialect.QuoteVar(0), len(insertColumns))[1:], len(insertColumns))
 				} else {
 					fprintfln(w, "pos := row * %d", len(insertColumns))
-					fmt.Fprintf(w, `return "(%c"+`, g.dialect.VarRune())
+					fmt.Fprintf(w, `return "(%s"+`, strings.TrimSuffix(g.dialect.QuoteVar(0), "0"))
 					for i := range insertColumns {
 						if i > 0 {
-							fmt.Fprintf(w, `+",%c"+`, g.dialect.VarRune())
+							fmt.Fprintf(w, `+",%s"+`, strings.TrimSuffix(g.dialect.QuoteVar(0), "0"))
 						}
 						fmt.Fprintf(w, `strconv.Itoa(pos + %d)`, i+1)
 					}
@@ -657,6 +665,9 @@ func (g *Generator) buildFindByPK(w io.Writer, importPkgs *Package, t *compiler.
 	w1 := bytes.NewBufferString("")
 	defer w1.Reset()
 	fmt.Fprintf(w1, "%cSELECT ", g.quoteRune)
+	if g.config.Driver == MsSQL {
+		fmt.Fprint(w1, "TOP (1) ")
+	}
 	column := t.Columns[0]
 	scanner, err := g.sqlScanner(column)
 	if err != nil {
@@ -694,6 +705,17 @@ func (g *Generator) buildFindByPK(w io.Writer, importPkgs *Package, t *compiler.
 		fmt.Fprintf(w1, "%s = %s", g.MustQuoteIdentifier(v.Name()), g.dialect.QuoteVar(1))
 		fmt.Fprint(w2, g.valuer(importPkgs, "v."+v.GoPath(), v.GoType()))
 	case *compiler.CompositePrimaryKey:
+		if g.config.Driver == MsSQL {
+			for i, column := range v.Columns {
+				if i > 0 {
+					fmt.Fprint(w1, " AND ")
+					fmt.Fprint(w2, ",")
+				}
+				fmt.Fprintf(w1, "%s = %s", g.MustQuoteIdentifier(column.Name()), g.dialect.QuoteVar(i+1))
+				fmt.Fprint(w2, g.valuer(importPkgs, "v."+column.GoPath(), column.GoType()))
+			}
+			break
+		}
 		if n := len(v.Columns); n > 0 {
 			w3 := strpool.AcquireString()
 			column := v.Columns[0]
@@ -710,7 +732,10 @@ func (g *Generator) buildFindByPK(w io.Writer, importPkgs *Package, t *compiler.
 			strpool.ReleaseString(w3)
 		}
 	}
-	fmt.Fprintf(w1, " LIMIT 1;%c", g.quoteRune)
+	if g.config.Driver != MsSQL {
+		fmt.Fprint(w1, " LIMIT 1")
+	}
+	fmt.Fprintf(w1, ";%c", g.quoteRune)
 	fprintfln(w, "func (v %s) FindOneByPKStmt() (string, []any) {", t.GoName)
 	fprintfln(w, "return %s, []any{%s}", w1, w2)
 	fprintfln(w, "}")
@@ -791,7 +816,15 @@ func (g *Generator) buildInsertOne(w io.Writer, importPkgs *Package, t *compiler
 			fmt.Fprintf(w2, ",%s", g.getOrValue(importPkgs, "v", column))
 			fmt.Fprintf(w3, ",%s", valuer)
 		}
-		fmt.Fprintf(w1, ") VALUES (%s)", w3)
+		fmt.Fprint(w1, ")")
+		if g.config.Driver == MsSQL {
+			if pk, ok := t.PK(); ok {
+				if key, ok := pk.(*compiler.AutoIncrPrimaryKey); ok {
+					fmt.Fprint(w1, " OUTPUT INSERTED."+g.MustQuoteIdentifier(key.Name()))
+				}
+			}
+		}
+		fmt.Fprintf(w1, " VALUES (%s)", w3)
 	}
 	fmt.Fprintf(w1, ";%c", g.quoteRune)
 	// If the columns and after filter columns is the same
@@ -850,6 +883,17 @@ func (g *Generator) buildUpdateByPK(w io.Writer, importPkgs *Package, t *compile
 		fmt.Fprintf(w1, "%s = %s", g.MustQuoteIdentifier(pk.Name()), g.dialect.QuoteVar(noOfColumns+1))
 		fmt.Fprint(w2, g.getOrValue(importPkgs, "v", pk))
 	case *compiler.CompositePrimaryKey:
+		if g.config.Driver == MsSQL {
+			for i, column := range pk.Columns {
+				if i > 0 {
+					fmt.Fprint(w1, " AND ")
+					fmt.Fprint(w2, ",")
+				}
+				fmt.Fprintf(w1, "%s = %s", g.MustQuoteIdentifier(column.Name()), g.dialect.QuoteVar(noOfColumns+i+1))
+				fmt.Fprint(w2, g.getOrValue(importPkgs, "v", column))
+			}
+			break
+		}
 		if n := len(pk.Columns); n > 0 {
 			column := pk.Columns[0]
 			w3 := strpool.AcquireString()

@@ -22,13 +22,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The checked-in Car does not emit SQLInsertColumns or SQLInsertValues, which Upsert's
+// The checked-in Car does not emit SQLInsertColumns or InsertValues, which Upsert's
 // sequel.Inserter constraint requires. Keep this compatibility adapter local
 // to the tests; all SQL, values and scanners still come from the generated Car.
 type car struct{ pk.Car }
 
 func (car) SQLInsertColumns() string { return "id,no,color,year,manuc_date" }
-func (v car) SQLInsertValues() []any { return v.Values() }
+func (v car) InsertValues() []any { return v.Values() }
 
 // SQLGEN_MYSQL_DSN may point to a dedicated test database. Otherwise a disposable
 // MySQL 8 container is used. Each test uses connection-local temporary tables,
