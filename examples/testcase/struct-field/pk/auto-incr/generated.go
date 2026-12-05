@@ -41,10 +41,10 @@ func (v *Model) Addrs() []any {
 		&v.N,                                      // 3 - n
 	}
 }
-func (Model) SQLInsertColumns() string {
-	return "`name`,`f`,`n`"
+func (Model) InsertColumnsSQL() string {
+	return "(`name`,`f`,`n`)"
 }
-func (Model) SQLInsertPlaceholders(row int) string {
+func (Model) InsertPlaceholdersSQL(row int) string {
 	return "(?,?,?)" // 3
 }
 func (v Model) InsertOneStmt() (string, []any) {

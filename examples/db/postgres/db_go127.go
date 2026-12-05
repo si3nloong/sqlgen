@@ -36,10 +36,7 @@ func (s *SqlDB) UpsertOne[T sequel.KeyValuer, Ptr interface {
 	return UpsertOne(ctx, s.conn, model, opts...)
 }
 
-func (s *SqlDB) Upsert[T interface {
-	sequel.Keyer
-	sequel.Inserter
-}, Ptr sequel.PtrScanner[T]](ctx context.Context, data []T, opts ...UpsertOption) (sql.Result, error) {
+func (s *SqlDB) Upsert[T sequel.KeyValuer, Ptr sequel.KeyValueScanner[T]](ctx context.Context, data []T, opts ...UpsertOption) (sql.Result, error) {
 	return Upsert[T, Ptr](ctx, s.conn, data, opts...)
 }
 

@@ -42,7 +42,7 @@ var _ sequel.Inserter = Item{}
 func TestGenerated(t *testing.T) {
  v:=Item{Name:"a"};q,args:=v.InsertOneStmt()
  if !strings.Contains(q,"OUTPUT INSERTED.[id] VALUES (@p1,@p2,@p3,@p4,@p5,@p6)") || len(args)!=6 {t.Fatal(q,args)}
- if v.SQLInsertPlaceholders(1)!="(@p7,@p8,@p9,@p10,@p11,@p12)" {t.Fatal(v.SQLInsertPlaceholders(1))}
+ if v.InsertPlaceholdersSQL(1)!="(@p7,@p8,@p9,@p10,@p11,@p12)" {t.Fatal(v.InsertPlaceholdersSQL(1))}
  if v.InsertValues()[1]!="0" {t.Fatal(v.InsertValues())}
  p:=Pair{A:1,B:"b",Value:2};q,args=p.FindOneByPKStmt()
  if q!="SELECT TOP (1) [a],[b],[value] FROM [pair] WHERE [a] = @p1 AND [b] = @p2;" {t.Fatal(q)}

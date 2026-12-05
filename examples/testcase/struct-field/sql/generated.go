@@ -56,10 +56,10 @@ func (v *AutoPkLocation) Addrs() []any {
 		encoding.PtrScanner(&v.PtrDate),       // 4 - ptr_date
 	}
 }
-func (AutoPkLocation) SQLInsertColumns() string {
-	return "`geo_point`,`ptr_geo_point`,`ptr_uuid`,`ptr_date`"
+func (AutoPkLocation) InsertColumnsSQL() string {
+	return "(`geo_point`,`ptr_geo_point`,`ptr_uuid`,`ptr_date`)"
 }
-func (AutoPkLocation) SQLInsertPlaceholders(row int) string {
+func (AutoPkLocation) InsertPlaceholdersSQL(row int) string {
 	return "(?,?,?,?)" // 4
 }
 func (v AutoPkLocation) InsertOneStmt() (string, []any) {
@@ -141,7 +141,7 @@ func (v *Location) Addrs() []any {
 		&v.UUID,                               // 2 - uuid
 	}
 }
-func (Location) SQLInsertPlaceholders(row int) string {
+func (Location) InsertPlaceholdersSQL(row int) string {
 	return "(?,?,?)" // 3
 }
 func (v Location) InsertOneStmt() (string, []any) {

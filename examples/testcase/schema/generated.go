@@ -30,7 +30,7 @@ func (v *A) Addrs() []any {
 		&v.CreatedAt, // 2 - created_at
 	}
 }
-func (A) SQLInsertPlaceholders(row int) string {
+func (A) InsertPlaceholdersSQL(row int) string {
 	return "(?,?,?)" // 3
 }
 func (v A) InsertOneStmt() (string, []any) {
@@ -73,7 +73,7 @@ func (v *B) Addrs() []any {
 		&v.CreatedAt, // 1 - created_at
 	}
 }
-func (B) SQLInsertPlaceholders(row int) string {
+func (B) InsertPlaceholdersSQL(row int) string {
 	return "(?,?)" // 2
 }
 func (v B) InsertOneStmt() (string, []any) {
@@ -115,7 +115,7 @@ func (v *C) Addrs() []any {
 		&v.ID, // 0 - id
 	}
 }
-func (C) SQLInsertPlaceholders(row int) string {
+func (C) InsertPlaceholdersSQL(row int) string {
 	return "(?)" // 1
 }
 func (v C) InsertOneStmt() (string, []any) {
@@ -154,7 +154,7 @@ func (v *D) Addrs() []any {
 		&v.ID, // 0 - id
 	}
 }
-func (D) SQLInsertPlaceholders(row int) string {
+func (D) InsertPlaceholdersSQL(row int) string {
 	return "(?)" // 1
 }
 func (v D) InsertOneStmt() (string, []any) {

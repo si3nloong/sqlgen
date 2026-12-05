@@ -28,7 +28,7 @@ func (v *ImportedEnum) Addrs() []any {
 		encoding.UintScanner[reflect.Kind](&v.Kind),   // 1 - kind
 	}
 }
-func (ImportedEnum) SQLInsertPlaceholders(row int) string {
+func (ImportedEnum) InsertPlaceholdersSQL(row int) string {
 	return "(?,?)" // 2
 }
 func (v ImportedEnum) InsertOneStmt() (string, []any) {

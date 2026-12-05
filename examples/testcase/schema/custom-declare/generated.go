@@ -6,7 +6,7 @@ import (
 	"github.com/si3nloong/sqlgen/sequel"
 )
 
-func (A) SQLInsertPlaceholders(row int) string {
+func (A) InsertPlaceholdersSQL(row int) string {
 	return "(?)" // 1
 }
 func (v A) InsertOneStmt() (string, []any) {

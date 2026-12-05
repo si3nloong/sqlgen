@@ -290,19 +290,21 @@ loop:
 				}
 				// If the insertable columns is not tally with the table columns means the struct has readonly columns
 				if noOfCols != len(t.Columns) || g.config.Driver == MsSQL {
-					fprintfln(w, "func (%s) SQLInsertColumns() string {", t.GoName)
+					fprintfln(w, "func (%s) %s() string {", t.GoName, methodName(sqlInsertColumner))
 					stmt := strpool.AcquireString()
+					stmt.WriteString("(")
 					stmt.WriteString(g.MustQuoteIdentifier(insertColumns[0].Name()))
 					for i := 1; i < noOfCols; i++ {
 						stmt.WriteString(",")
 						stmt.WriteString(g.MustQuoteIdentifier(insertColumns[i].Name()))
 					}
+					stmt.WriteString(")")
 					fmt.Fprintf(w, "return %s", g.Quote(stmt.String()))
 					strpool.ReleaseString(stmt)
 					fprintfln(w, "}")
 				}
 
-				fprintfln(w, "func (%s) SQLInsertPlaceholders(row int) string {", t.GoName)
+				fprintfln(w, "func (%s) %s(row int) string {", t.GoName, methodName(sqlInsertPlaceholderer))
 				if g.staticVar {
 					fprintfln(w, `return "(%s)" // %d`, strings.Repeat(","+g.dialect.QuoteVar(0), len(insertColumns))[1:], len(insertColumns))
 				} else {
@@ -810,78 +812,56 @@ func (g *Generator) buildInsertOne(w io.Writer, importPkgs *Package, t *compiler
 
 func (g *Generator) buildUpdateByPK(w io.Writer, importPkgs *Package, t *compiler.Table) error {
 	columns := t.ColumnsExceptPK()
-	noOfColumns := len(columns)
-	if noOfColumns == 0 {
+	if len(columns) == 0 {
 		return nil
 	}
-	// Build the update statement
-	w1 := bytes.NewBufferString("")
-	defer w1.Reset()
+	q := dialect.UpdateOneQuery{}
+	const tableToken = "\x00sqlgen_table\x00"
+	q.Table = tableToken
 	if method, isWrongType := t.Implements(sqlTabler); isWrongType {
 		g.LogError(fmt.Errorf(`sqlgen: struct %q has function "TableName" but wrong footprint`, t.GoName))
 	} else if method != nil {
-		fmt.Fprintf(w1, "%cUPDATE %s", g.quoteRune, g.MustQuoteIdentifier(t.Name))
-	} else {
-		fmt.Fprintf(w1, "%cUPDATE %c+ v.TableName() +%c", g.quoteRune, g.quoteRune, g.quoteRune)
+		q.Table = g.MustQuoteIdentifier(t.Name)
 	}
-	fmt.Fprint(w1, " SET ")
-	w2 := bytes.NewBufferString("")
-	defer w2.Reset()
-	column := columns[0]
-	valuer, err := g.sqlValuer(column, 0)
-	if err != nil {
-		return err
-	}
-	fmt.Fprintf(w1, "%s = %s", g.MustQuoteIdentifier(column.Name()), valuer)
-	fmt.Fprint(w2, g.getOrValue(importPkgs, "v", column)+",")
-	for i := 1; i < noOfColumns; i++ {
-		column = columns[i]
+	args := make([]string, 0, len(t.Columns))
+	for i, column := range columns {
 		valuer, err := g.sqlValuer(column, i)
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(w1, ",%s = %s", g.MustQuoteIdentifier(column.Name()), valuer)
-		fmt.Fprint(w2, g.getOrValue(importPkgs, "v", column)+",")
+		q.Assignments = append(q.Assignments, g.MustQuoteIdentifier(column.Name())+" = "+valuer)
+		args = append(args, g.getOrValue(importPkgs, "v", column))
 	}
-	fmt.Fprint(w1, " WHERE ")
-	switch pk := t.MustPK().(type) {
+	pk, ok := t.PK()
+	if !ok {
+		return fmt.Errorf(`sqlgen: struct %q has no primary key`, t.GoName)
+	}
+	var keys []*compiler.BasicColumn
+	switch v := pk.(type) {
 	case *compiler.AutoIncrPrimaryKey:
-		fmt.Fprintf(w1, "%s = %s", g.MustQuoteIdentifier(pk.Name()), g.dialect.QuoteVar(noOfColumns+1))
-		fmt.Fprint(w2, g.getOrValue(importPkgs, "v", pk))
+		keys = []*compiler.BasicColumn{v.BasicColumn}
 	case *compiler.PrimaryKey:
-		fmt.Fprintf(w1, "%s = %s", g.MustQuoteIdentifier(pk.Name()), g.dialect.QuoteVar(noOfColumns+1))
-		fmt.Fprint(w2, g.getOrValue(importPkgs, "v", pk))
+		keys = []*compiler.BasicColumn{v.BasicColumn}
 	case *compiler.CompositePrimaryKey:
-		if g.config.Driver == MsSQL {
-			for i, column := range pk.Columns {
-				if i > 0 {
-					fmt.Fprint(w1, " AND ")
-					fmt.Fprint(w2, ",")
-				}
-				fmt.Fprintf(w1, "%s = %s", g.MustQuoteIdentifier(column.Name()), g.dialect.QuoteVar(noOfColumns+i+1))
-				fmt.Fprint(w2, g.getOrValue(importPkgs, "v", column))
-			}
-			break
-		}
-		if n := len(pk.Columns); n > 0 {
-			column := pk.Columns[0]
-			w3 := strpool.AcquireString()
-			fmt.Fprintf(w1, "(%s", g.MustQuoteIdentifier(column.Name()))
-			fmt.Fprint(w2, g.getOrValue(importPkgs, "v", column))
-			fmt.Fprint(w3, g.dialect.QuoteVar(noOfColumns+1))
-			for i := 1; i < n; i++ {
-				column = pk.Columns[i]
-				fmt.Fprintf(w1, ",%s", g.MustQuoteIdentifier(column.Name()))
-				fmt.Fprintf(w2, ",%s", g.getOrValue(importPkgs, "v", column))
-				fmt.Fprintf(w3, ",%s", g.dialect.QuoteVar(noOfColumns+i+1))
-			}
-			fmt.Fprintf(w1, ") = (%s)", w3)
-			strpool.ReleaseString(w3)
-		}
+		keys = v.Columns
 	}
-	fmt.Fprintf(w1, ";%c", g.quoteRune)
-	fprintfln(w, "func (v %s) UpdateOneByPKStmt() (string, []any) {", t.GoName)
-	fprintfln(w, "return %s, []any{%s}", w1, w2)
+	for _, column := range keys {
+		q.KeyColumns = append(q.KeyColumns, g.MustQuoteIdentifier(column.Name()))
+		args = append(args, g.getOrValue(importPkgs, "v", column))
+	}
+	query, err := g.dialect.BuildUpdateOneStmt(q)
+	if err != nil {
+		return fmt.Errorf("sqlgen: build update by primary key for %q: %w", t.GoName, err)
+	}
+	parts := []string{query}
+	if q.Table == tableToken {
+		parts = strings.Split(query, tableToken)
+	}
+	for i := range parts {
+		parts[i] = strconv.Quote(parts[i])
+	}
+	fprintfln(w, "func (v %s) %s() (string, []any) {", t.GoName, methodName(sqlKeyUpdater))
+	fprintfln(w, "return %s, []any{%s}", strings.Join(parts, " + v.TableName() + "), strings.Join(args, ","))
 	fprintfln(w, "}")
 	return nil
 }

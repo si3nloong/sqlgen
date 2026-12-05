@@ -416,9 +416,9 @@ func BenchmarkWriteJoin(b *testing.B) {
 type postgresUpsertModel struct { model }
 func (postgresUpsertModel) Columns() []string { return []string{"id", "name", "note", "active"} }
 func (m postgresUpsertModel) Values() []any { return []any{m.ID, "Ada", "note", true} }
-func (postgresUpsertModel) SQLInsertColumns() string { return "id,name,note,active" }
+func (postgresUpsertModel) InsertColumnsSQL() string { return "(id,name,note,active)" }
 func (m postgresUpsertModel) InsertValues() []any { return m.Values() }
-func (postgresUpsertModel) SQLInsertPlaceholders(int) string { return "($1,$2,$3,$4)" }
+func (postgresUpsertModel) InsertPlaceholdersSQL(int) string { return "($1,$2,$3,$4)" }
 
 func TestPostgresUpsertSeparators(t *testing.T) {
 	for _, tc := range []struct { omit []string; updates string }{
@@ -436,3 +436,42 @@ func TestPostgresUpsertSeparators(t *testing.T) {
 	}
 }
 [[ end ]]
+
+// These models deliberately have no insert-specific methods.
+type bulkUpsertModel struct { model; Name string }
+func (bulkUpsertModel) Columns() []string { return []string{"id", "name"} }
+func (m bulkUpsertModel) Values() []any { return []any{m.ID, m.Name} }
+type bulkAutoUpsertModel struct { bulkUpsertModel }
+func (bulkAutoUpsertModel) IsAutoIncr() {}
+
+func TestBulkUpsertWithoutInserter(t *testing.T) {
+ r := new(recorder)
+ data := []bulkUpsertModel{{model{1}, "Ada"}, {model{2}, "Bob"}}
+ _, err := Upsert(context.Background(), r, data[[ if ne driver "postgres" ]], true[[ end ]])
+ if err != nil { t.Fatal(err) }
+ want := "INSERT INTO items (id,name) VALUES (?,?),(?,?)"
+ [[ if eq driver "postgres" ]]want = "INSERT INTO items (id,name) VALUES ($1,$2),($3,$4)"[[ end ]]
+ if !strings.HasPrefix(r.query, want) || !reflect.DeepEqual(r.args, []any{int64(1), "Ada", int64(2), "Bob"}) { t.Fatalf("%s %v", r.query, r.args) }
+ auto := []bulkAutoUpsertModel{{data[0]}, {data[1]}}
+ _, err = Upsert(context.Background(), r, auto[[ if ne driver "postgres" ]], true[[ end ]])
+ if err != nil { t.Fatal(err) }
+ want = "INSERT INTO items (name) VALUES (?),(?)"
+ [[ if eq driver "postgres" ]]want = "INSERT INTO items (name) VALUES ($1),($2)"[[ end ]]
+ if !strings.HasPrefix(r.query, want) || !reflect.DeepEqual(r.args, []any{"Ada", "Bob"}) { t.Fatalf("%s %v", r.query, r.args) }
+}
+
+type customBulkUpsertModel struct { bulkUpsertModel }
+func (customBulkUpsertModel) InsertColumnsSQL() string { return "(id,name)" }
+func (m customBulkUpsertModel) InsertValues() []any { return m.Values() }
+func (customBulkUpsertModel) InsertPlaceholdersSQL(row int) string {
+ return "(CAST(" + sqlPlaceholders(1, row*2) + " AS BIGINT)," + sqlPlaceholders(1, row*2+1) + ")"
+}
+func TestBulkUpsertUsesInserterPlaceholders(t *testing.T) {
+ r := new(recorder)
+ data := []customBulkUpsertModel{{bulkUpsertModel{model{1}, "Ada"}}, {bulkUpsertModel{model{2}, "Bob"}}}
+ _, err := Upsert(context.Background(), r, data[[ if ne driver "postgres" ]], true[[ end ]])
+ if err != nil { t.Fatal(err) }
+ want := "VALUES (CAST(? AS BIGINT),?),(CAST(? AS BIGINT),?)"
+ [[ if eq driver "postgres" ]]want = "VALUES (CAST($1 AS BIGINT),$2),(CAST($3 AS BIGINT),$4)"[[ end ]]
+ if !strings.Contains(r.query, want) || !reflect.DeepEqual(r.args, []any{int64(1), "Ada", int64(2), "Bob"}) { t.Fatalf("%s %v", r.query, r.args) }
+}

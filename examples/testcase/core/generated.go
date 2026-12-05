@@ -73,10 +73,10 @@ func (v *User) Addrs() []any {
 		&v.embed.deepNested.Name,                      // 14 - name
 	}
 }
-func (User) SQLInsertColumns() string {
-	return "`no`,`joined_time`,`address`,`kind`,`type`,`chan`,`postal_code`,`extra_info`,`nicknames`,`slice`,`map`,`nested`,`t`,`name`"
+func (User) InsertColumnsSQL() string {
+	return "(`no`,`joined_time`,`address`,`kind`,`type`,`chan`,`postal_code`,`extra_info`,`nicknames`,`slice`,`map`,`nested`,`t`,`name`)"
 }
-func (User) SQLInsertPlaceholders(row int) string {
+func (User) InsertPlaceholdersSQL(row int) string {
 	return "(?,?,?,?,?,?,?,?,?,?,?,?,?,?)" // 14
 }
 func (v User) InsertOneStmt() (string, []any) {

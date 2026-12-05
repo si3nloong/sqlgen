@@ -47,7 +47,7 @@ func (v *AliasStruct) Addrs() []any {
 		encoding.TimeScanner(&v.model.Updated), // 7 - updated
 	}
 }
-func (AliasStruct) SQLInsertPlaceholders(row int) string {
+func (AliasStruct) InsertPlaceholdersSQL(row int) string {
 	return "(?,?,?,?,?,?,?,?)" // 8
 }
 func (v AliasStruct) InsertOneStmt() (string, []any) {
@@ -124,7 +124,7 @@ func (v *B) Addrs() []any {
 		&v.Name, // 0 - name
 	}
 }
-func (B) SQLInsertPlaceholders(row int) string {
+func (B) InsertPlaceholdersSQL(row int) string {
 	return "(?)" // 1
 }
 func (v B) InsertOneStmt() (string, []any) {
@@ -153,7 +153,7 @@ func (v *C) Addrs() []any {
 		&v.ID, // 0 - id
 	}
 }
-func (C) SQLInsertPlaceholders(row int) string {
+func (C) InsertPlaceholdersSQL(row int) string {
 	return "(?)" // 1
 }
 func (v C) InsertOneStmt() (string, []any) {

@@ -33,7 +33,7 @@ func (v *User) Addrs() []any {
 		&v.BirthDate, // 1 - birth_date
 	}
 }
-func (User) SQLInsertPlaceholders(row int) string {
+func (User) InsertPlaceholdersSQL(row int) string {
 	return "(?,?)" // 2
 }
 func (v User) InsertOneStmt() (string, []any) {

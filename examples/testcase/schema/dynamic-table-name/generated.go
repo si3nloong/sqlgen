@@ -28,7 +28,7 @@ func (v *A) Addrs() []any {
 		&v.Name, // 1 - name
 	}
 }
-func (A) SQLInsertPlaceholders(row int) string {
+func (A) InsertPlaceholdersSQL(row int) string {
 	return "(?,?)" // 2
 }
 func (v A) InsertOneStmt() (string, []any) {
@@ -66,7 +66,7 @@ func (v *Model) Addrs() []any {
 		&v.Name, // 0 - name
 	}
 }
-func (Model) SQLInsertPlaceholders(row int) string {
+func (Model) InsertPlaceholdersSQL(row int) string {
 	return "(?)" // 1
 }
 func (v Model) InsertOneStmt() (string, []any) {

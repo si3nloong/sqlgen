@@ -22,6 +22,10 @@ type DownFunc func(w io.Writer) error
 
 type GoExpr string
 
+type Config struct {
+	SupportReturn bool
+}
+
 // SelectOneQuery contains prepared SQL fragments, not Go source expressions.
 // Table is an opaque SQL fragment and must be included unchanged: the generator
 // may substitute a runtime table name. Projections and KeyColumns are already
@@ -33,7 +37,21 @@ type SelectOneQuery struct {
 	KeyColumns  []string
 }
 
+// UpdateOneQuery contains prepared SQL fragments, not Go source expressions.
+// Table must be included unchanged to support runtime table names. Assignments
+// contain escaped columns and SQL value expressions, with one argument each in
+// assignment order. KeyColumns are escaped; their placeholders start at
+// len(Assignments)+1, and follow KeyColumns order.
+type UpdateOneQuery struct {
+	Table       string
+	Assignments []string
+	KeyColumns  []string
+}
+
 type Dialect interface {
+	// BuildUpdateOneStmt builds a complete query, including its terminating semicolon.
+	BuildUpdateOneStmt(UpdateOneQuery) (string, error)
+
 	// BuildSelectOneStmt builds a complete query, including its terminating semicolon.
 	BuildSelectOneStmt(SelectOneQuery) (string, error)
 

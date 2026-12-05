@@ -79,10 +79,11 @@ func InsertOne[T sequel.ColumnValuer, Ptr interface {
 
 func mssqlInsertValues[T sequel.ColumnValuer](model T) ([]string, []any) {
 	if v, ok := any(model).(sequel.Inserter); ok {
-		if v.SQLInsertColumns() == "" {
+		columns := strings.TrimSuffix(strings.TrimPrefix(v.InsertColumnsSQL(), "("), ")")
+		if columns == "" {
 			return nil, nil
 		}
-		return strings.Split(v.SQLInsertColumns(), ","), v.InsertValues()
+		return strings.Split(columns, ","), v.InsertValues()
 	}
 	columns, args := append([]string(nil), TableColumns(model)...), append([]any(nil), model.Values()...)
 	if key, ok := any(model).(sequel.AutoIncrKeyer); ok {
@@ -119,7 +120,7 @@ func Insert[T sequel.ColumnValuer](ctx context.Context, db sequel.DB, data []T) 
 				}
 				_, values := mssqlInsertValues(data[start+i])
 				if v, ok := any(data[start+i]).(sequel.Inserter); ok {
-					query += v.SQLInsertPlaceholders(i)
+					query += v.InsertPlaceholdersSQL(i)
 				} else {
 					query += "(" + sqlPlaceholders(n, len(args)) + ")"
 				}
@@ -198,10 +199,7 @@ func mssqlUpsert(ctx context.Context, db sequel.DB, model sequel.KeyValuer, over
 	return db.ExecContext(ctx, query, args...)
 }
 
-func Upsert[T interface {
-	sequel.Keyer
-	sequel.Inserter
-}, Ptr sequel.PtrScanner[T]](ctx context.Context, db sequel.DB, data []T, override bool, omittedFields ...string) (sql.Result, error) {
+func Upsert[T sequel.KeyValuer, Ptr sequel.KeyValueScanner[T]](ctx context.Context, db sequel.DB, data []T, override bool, omittedFields ...string) (sql.Result, error) {
 	var total int64
 	for i := range data {
 		result, err := mssqlUpsert(ctx, db, data[i], override, omittedFields...)

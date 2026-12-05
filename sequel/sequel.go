@@ -38,10 +38,6 @@ type Columner interface {
 	Columns() []string
 }
 
-type InsertColumner interface {
-	InsertColumns() []string
-}
-
 type SQLColumner interface {
 	SQLColumns() []string
 }
@@ -63,14 +59,18 @@ type Keyer interface {
 	HasPK()
 }
 
+type PrimaryKeyer interface {
+	Keyer
+	PK() (string, int, any)
+}
+
 type AutoIncrKeyer interface {
 	PrimaryKeyer
 	IsAutoIncr()
 }
 
-type PrimaryKeyer interface {
-	Keyer
-	PK() (string, int, any)
+type AutoIncrKeyScanner interface {
+	ScanAutoIncr(int64) error
 }
 
 type CompositeKeyer interface {
@@ -97,13 +97,21 @@ type SingleInserter interface {
 	InsertOneStmt() (string, []any)
 }
 
+type SQLInsertColumner interface {
+	InsertColumnsSQL() string
+}
+
+type SQLInsertPlaceholderer interface {
+	InsertPlaceholdersSQL(row int) string
+}
+
 type Inserter interface {
 	Tabler
 	Columner
 	Valuer
-	SQLInsertColumns() string
+	SQLInsertColumner
+	SQLInsertPlaceholderer
 	InsertValues() []any
-	SQLInsertPlaceholders(row int) string
 }
 
 type ColumnConflicter interface {

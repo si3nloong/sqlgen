@@ -26,10 +26,10 @@ func (v *Model) Addrs() []any {
 		&v.ReadOnly, // 2 - read_only
 	}
 }
-func (Model) SQLInsertColumns() string {
-	return "`a`,`b`"
+func (Model) InsertColumnsSQL() string {
+	return "(`a`,`b`)"
 }
-func (Model) SQLInsertPlaceholders(row int) string {
+func (Model) InsertPlaceholdersSQL(row int) string {
 	return "(?,?)" // 2
 }
 func (v Model) InsertOneStmt() (string, []any) {

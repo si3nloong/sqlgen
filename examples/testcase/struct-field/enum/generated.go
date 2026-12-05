@@ -50,7 +50,7 @@ func (v *Custom) Addrs() []any {
 		encoding.Uint16Scanner[uint16](&v.Num),        // 7 - num
 	}
 }
-func (Custom) SQLInsertPlaceholders(row int) string {
+func (Custom) InsertPlaceholdersSQL(row int) string {
 	return "(?,?,?,?,?,?,?,?)" // 8
 }
 func (v Custom) InsertOneStmt() (string, []any) {

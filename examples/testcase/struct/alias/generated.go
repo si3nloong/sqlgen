@@ -22,7 +22,7 @@ func (v *A) Addrs() []any {
 		&v.Time, // 1 - time
 	}
 }
-func (A) SQLInsertPlaceholders(row int) string {
+func (A) InsertPlaceholdersSQL(row int) string {
 	return "(?,?)" // 2
 }
 func (v A) InsertOneStmt() (string, []any) {
@@ -59,7 +59,7 @@ func (v *C) Addrs() []any {
 		&v.Valid,  // 1 - valid
 	}
 }
-func (C) SQLInsertPlaceholders(row int) string {
+func (C) InsertPlaceholdersSQL(row int) string {
 	return "(?,?)" // 2
 }
 func (v C) InsertOneStmt() (string, []any) {

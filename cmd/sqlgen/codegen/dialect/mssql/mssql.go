@@ -42,3 +42,15 @@ func (d mssqlDriver) BuildSelectOneStmt(q dialect.SelectOneQuery) (string, error
 	}
 	return "SELECT TOP (1) " + strings.Join(q.Projections, ",") + " FROM " + q.Table + " WHERE " + strings.Join(predicates, " AND ") + ";", nil
 }
+
+func (d mssqlDriver) BuildUpdateOneStmt(q dialect.UpdateOneQuery) (string, error) {
+	if len(q.Assignments) == 0 || len(q.KeyColumns) == 0 {
+		return "", fmt.Errorf("sqlgen: update by primary key requires assignments and key columns")
+	}
+	predicates := make([]string, len(q.KeyColumns))
+	for i, column := range q.KeyColumns {
+		predicates[i] = column + " = " + d.QuoteVar(len(q.Assignments)+i+1)
+	}
+	predicate := strings.Join(predicates, " AND ")
+	return "UPDATE " + q.Table + " SET " + strings.Join(q.Assignments, ",") + " WHERE " + predicate + ";", nil
+}

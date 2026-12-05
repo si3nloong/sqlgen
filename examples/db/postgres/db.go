@@ -37,9 +37,10 @@ func InsertOne[T sequel.ColumnValuer, Ptr interface {
 		stmt := strpool.AcquireString()
 		stmt.WriteString("INSERT INTO ")
 		stmt.WriteString(DbTable(model))
-		stmt.WriteString(v.SQLInsertColumns())
+		stmt.WriteString(" ")
+		stmt.WriteString(v.InsertColumnsSQL())
 		stmt.WriteString(" VALUES ")
-		stmt.WriteString(v.SQLInsertPlaceholders(0))
+		stmt.WriteString(v.InsertPlaceholdersSQL(0))
 		stmt.WriteString(" RETURNING ")
 		writeJoin(stmt, TableColumns(model))
 		stmt.WriteString(";")
@@ -87,14 +88,14 @@ func Insert[T sequel.ColumnValuer, Ptr sequel.PtrScanner[T]](ctx context.Context
 		args := make([]any, 0, noOfCols*noOfData)
 		stmt.WriteString("INSERT INTO ")
 		stmt.WriteString(DbTable(model))
-		stmt.WriteString(" (")
-		stmt.WriteString(v.SQLInsertColumns())
-		stmt.WriteString(") VALUES ")
-		stmt.WriteString(v.SQLInsertPlaceholders(0))
+		stmt.WriteString(" ")
+		stmt.WriteString(v.InsertColumnsSQL())
+		stmt.WriteString(" VALUES ")
+		stmt.WriteString(v.InsertPlaceholdersSQL(0))
 		args = append(args, data[0].Values()...)
 		for i := 1; i < noOfData; i++ {
 			stmt.WriteString(",")
-			stmt.WriteString(v.SQLInsertPlaceholders(i))
+			stmt.WriteString(v.InsertPlaceholdersSQL(i))
 			args = append(args, data[i].Values()...)
 		}
 		stmt.WriteString(" RETURNING ")
@@ -174,22 +175,16 @@ func WithDuplicateKeys(keys ...string) UpsertOption {
 	}
 }
 
-func UpsertOne[T sequel.KeyValuer, Ptr interface {
-	sequel.KeyValueScanner[T]
-	sequel.Inserter
-}](ctx context.Context, db sequel.DB, model Ptr, opts ...UpsertOption) error {
+func UpsertOne[T sequel.KeyValuer, Ptr sequel.KeyValueScanner[T]](ctx context.Context, db sequel.DB, model Ptr, opts ...UpsertOption) error {
 	var opt upsertOpts
 	for i := range opts {
 		opts[i](&opt)
 	}
 
 	var (
-		stmt     = strpool.AcquireString()
-		columns  = model.Columns()
-		noOfCols = len(columns)
-		values   = model.Values()
+		columns = TableColumns(model)
+		values  = model.Values()
 	)
-	defer strpool.ReleaseString(stmt)
 
 	switch v := any(model).(type) {
 	case sequel.AutoIncrKeyer:
@@ -207,12 +202,19 @@ func UpsertOne[T sequel.KeyValuer, Ptr interface {
 	default:
 		panic("unreachable")
 	}
+	stmt := strpool.AcquireString()
+	defer strpool.ReleaseString(stmt)
 	stmt.WriteString("INSERT INTO ")
 	stmt.WriteString(DbTable(model))
 	stmt.WriteString(" (")
 	writeJoin(stmt, columns)
 	stmt.WriteString(") VALUES ")
-	stmt.WriteString(model.SQLInsertPlaceholders(0))
+	switch v := any(model).(type) {
+	case sequel.Inserter:
+		stmt.WriteString(v.InsertPlaceholdersSQL(0))
+	default:
+		stmt.WriteString(sqlPlaceholders(len(columns), 0))
+	}
 	stmt.WriteString(" ON CONFLICT(")
 	if len(opt.duplicateKeys) > 0 {
 		writeJoin(stmt, opt.duplicateKeys)
@@ -236,8 +238,8 @@ func UpsertOne[T sequel.KeyValuer, Ptr interface {
 		stmt.WriteString(") DO NOTHING RETURNING ")
 	} else {
 		stmt.WriteString(") DO UPDATE SET ")
-		omitDict := make(map[string]struct{})
-		noOfCols = len(columns)
+		noOfCols := len(columns)
+		omitDict := make(map[string]struct{}, noOfCols)
 		if omitter, ok := any(model).(setOnUpsertOmitter); ok {
 			opt.omitFields = append(opt.omitFields, omitter.OnUpsertOmitColumns()...)
 		}
@@ -274,10 +276,7 @@ func UpsertOne[T sequel.KeyValuer, Ptr interface {
 }
 
 // Upsert is a helper function to upsert multiple records.
-func Upsert[T interface {
-	sequel.Keyer
-	sequel.Inserter
-}, Ptr sequel.PtrScanner[T]](ctx context.Context, db sequel.DB, data []T, opts ...UpsertOption) (sql.Result, error) {
+func Upsert[T sequel.KeyValuer, Ptr sequel.KeyValueScanner[T]](ctx context.Context, db sequel.DB, data []T, opts ...UpsertOption) (sql.Result, error) {
 	noOfData := len(data)
 	if noOfData == 0 {
 		return new(sequel.EmptyResult), nil
@@ -295,6 +294,15 @@ func Upsert[T interface {
 		args     = make([]any, 0, noOfCols*noOfData)
 	)
 
+	insertPlaceholders := func(row, columns int) string {
+		switch v := any(model).(type) {
+		case sequel.Inserter:
+			return v.InsertPlaceholdersSQL(row)
+		default:
+			return "(" + sqlPlaceholders(columns, row*columns) + ")"
+		}
+	}
+
 	var stmt = strpool.AcquireString()
 	switch v := any(model).(type) {
 	case sequel.AutoIncrKeyer:
@@ -305,15 +313,15 @@ func Upsert[T interface {
 		stmt.WriteString("INSERT INTO ")
 		stmt.WriteString(DbTable(model))
 		stmt.WriteString(" (")
-		stmt.WriteString(model.SQLInsertColumns())
+		writeJoin(stmt, columns)
 		stmt.WriteString(") VALUES ")
-		stmt.WriteString(model.SQLInsertPlaceholders(0))
+		stmt.WriteString(insertPlaceholders(0, len(columns)))
 		values := data[0].Values()
 		values = append(values[:idx], values[idx+1:]...)
 		args = append(args, values...)
 		for i := 1; i < noOfData; i++ {
 			stmt.WriteString(",")
-			stmt.WriteString(model.SQLInsertPlaceholders(i))
+			stmt.WriteString(insertPlaceholders(i, len(columns)))
 			values := data[i].Values()
 			values = append(values[:idx], values[idx+1:]...)
 			args = append(args, values...)
@@ -324,13 +332,13 @@ func Upsert[T interface {
 		stmt.WriteString("INSERT INTO ")
 		stmt.WriteString(DbTable(model))
 		stmt.WriteString(" (")
-		stmt.WriteString(model.SQLInsertColumns())
+		writeJoin(stmt, columns)
 		stmt.WriteString(") VALUES ")
-		stmt.WriteString(model.SQLInsertPlaceholders(0))
+		stmt.WriteString(insertPlaceholders(0, len(columns)))
 		args = append(args, data[0].Values()...)
 		for i := 1; i < noOfData; i++ {
 			stmt.WriteString(",")
-			stmt.WriteString(model.SQLInsertPlaceholders(i))
+			stmt.WriteString(insertPlaceholders(i, len(columns)))
 			args = append(args, data[i].Values()...)
 		}
 	case sequel.CompositeKeyer:
@@ -339,13 +347,13 @@ func Upsert[T interface {
 		stmt.WriteString("INSERT INTO ")
 		stmt.WriteString(DbTable(model))
 		stmt.WriteString(" (")
-		stmt.WriteString(model.SQLInsertColumns())
+		writeJoin(stmt, columns)
 		stmt.WriteString(") VALUES ")
-		stmt.WriteString(model.SQLInsertPlaceholders(0))
+		stmt.WriteString(insertPlaceholders(0, len(columns)))
 		args = append(args, data[0].Values()...)
 		for i := 1; i < noOfData; i++ {
 			stmt.WriteString(",")
-			stmt.WriteString(model.SQLInsertPlaceholders(i))
+			stmt.WriteString(insertPlaceholders(i, len(columns)))
 			args = append(args, data[i].Values()...)
 		}
 	default:

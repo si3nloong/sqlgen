@@ -56,10 +56,11 @@ func renderTemplate(
 
 	impPkg := NewPackage(pkgPath, pkgName)
 	tmpl, err := template.New(tmplName).Funcs(template.FuncMap{
-		"keyFinderMethod": func() string { return methodName(sqlKeyFinder) },
-		"driver":          g.dialect.Driver,
-		"quote":           g.Quote,
-		"quoteVar":        g.dialect.QuoteVar,
+		"keyFinderMethod":  func() string { return methodName(sqlKeyFinder) },
+		"keyUpdaterMethod": func() string { return methodName(sqlKeyUpdater) },
+		"driver":           g.dialect.Driver,
+		"quote":            g.Quote,
+		"quoteVar":         g.dialect.QuoteVar,
 		"isStaticVar": func() bool {
 			return g.dialect.QuoteVar(1) == g.dialect.QuoteVar(2)
 		},

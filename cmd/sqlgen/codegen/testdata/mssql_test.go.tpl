@@ -151,9 +151,9 @@ func (v item) PK() (string, int, any)             { return "id", 0, v.ID }
 func (v *item) Addrs() []any                      { return []any{&v.ID, &v.Name} }
 func (item) IsAutoIncr()                          {}
 func (v *item) ScanAutoIncr(id int64) error       { v.ID = id; return nil }
-func (item) SQLInsertColumns() string             { return "name" }
+func (item) InsertColumnsSQL() string             { return "(name)" }
 func (v item) InsertValues() []any                { return []any{v.Name} }
-func (item) SQLInsertPlaceholders(row int) string { return "(" + wrapVar(row+1) + ")" }
+func (item) InsertPlaceholdersSQL(row int) string { return "(" + wrapVar(row+1) + ")" }
 func (v item) InsertOneStmt() (string, []any) {
 	return "INSERT INTO items (name) OUTPUT INSERTED.id VALUES (@p1);", []any{v.Name}
 }

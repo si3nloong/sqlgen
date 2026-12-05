@@ -25,7 +25,7 @@ func (v *B) Addrs() []any {
 		&v.DateTime.Time, // 1 - time
 	}
 }
-func (B) SQLInsertPlaceholders(row int) string {
+func (B) InsertPlaceholdersSQL(row int) string {
 	return "(?,?)" // 2
 }
 func (v B) InsertOneStmt() (string, []any) {

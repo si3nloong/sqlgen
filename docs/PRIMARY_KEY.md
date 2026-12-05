@@ -35,10 +35,10 @@ func (v *Location) Addrs() []any {
 		&v.Name, // 1 - name
 	}
 }
-func (Location) InsertColumns() []string {
-	return []string{"name"} // 1
+func (Location) InsertColumnsSQL() string {
+	return "(`name`)"
 }
-func (Location) SQLInsertPlaceholders(row int) string {
+func (Location) InsertPlaceholdersSQL(row int) string {
 	return "(?)" // 1
 }
 func (v Location) InsertOneStmt() (string, []any) {

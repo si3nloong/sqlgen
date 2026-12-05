@@ -22,13 +22,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The checked-in Car does not emit SQLInsertColumns or InsertValues, which Upsert's
-// sequel.Inserter constraint requires. Keep this compatibility adapter local
-// to the tests; all SQL, values and scanners still come from the generated Car.
-type car struct{ pk.Car }
-
-func (car) SQLInsertColumns() string { return "id,no,color,year,manuc_date" }
-func (v car) InsertValues() []any { return v.Values() }
+type car = pk.Car
 
 // SQLGEN_MYSQL_DSN may point to a dedicated test database. Otherwise a disposable
 // MySQL 8 container is used. Each test uses connection-local temporary tables,
@@ -84,7 +78,7 @@ func affected(t *testing.T, result sql.Result, err error, want int64) {
 
 func sampleCar(id int) car {
 	year := 2020 + id
-	return car{pk.Car{ID: pk.PK(id), No: fmt.Sprintf("CAR-%02d", id), Color: pk.White, Year: &year, ManucDate: time.Date(2024, 2, 3, 4, 5, 6, 123456000, time.UTC)}}
+	return car{ID: pk.PK(id), No: fmt.Sprintf("CAR-%02d", id), Color: pk.White, Year: &year, ManucDate: time.Date(2024, 2, 3, 4, 5, 6, 123456000, time.UTC)}
 }
 
 func TestMySQLGeneratedAPI(t *testing.T) {
@@ -139,7 +133,7 @@ func TestMySQLGeneratedAPI(t *testing.T) {
 
 			check := func(want car) {
 				t.Helper()
-				got := car{Car: pk.Car{ID: want.ID}}
+				got := car{ID: want.ID}
 				require.NoError(t, find(&got))
 				require.Equal(t, want, got)
 			}
@@ -249,7 +243,7 @@ func TestMySQLGeneratedAPI(t *testing.T) {
 			check(others[0])
 
 			for _, mode := range []mysqldb.LockMode{mysqldb.LockForUpdate, mysqldb.LockForShare} {
-				locked := car{Car: pk.Car{ID: first.ID}}
+				locked := car{ID: first.ID}
 				if bound {
 					require.NoError(t, mysqldb.NewDB(conn).FindByPKWithLock(ctx, &locked, mode))
 				} else {

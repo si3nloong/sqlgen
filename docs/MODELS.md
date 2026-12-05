@@ -121,10 +121,10 @@ func (v *User) Addrs() []any {
 		&v.CreatedAt,                            // 6 - created_at
 	}
 }
-func (User) InsertColumns() []string {
-	return []string{"name", "age", "email", "address", "money_in_bank", "created_at"} // 6
+func (User) InsertColumnsSQL() string {
+	return "(`name`,`age`,`email`,`address`,`money_in_bank`,`created_at`)"
 }
-func (User) SQLInsertPlaceholders(row int) string {
+func (User) InsertPlaceholdersSQL(row int) string {
 	return "(?,?,?,?,?,?)" // 6
 }
 func (v User) InsertOneStmt() (string, []any) {
@@ -205,3 +205,9 @@ func (v User) ColumnCreatedAt() sequel.ColumnClause[time.Time] {
 ```
 
 If you notice, even the type `decimal.Decimal` from `github.com/shopspring/decimal` will work, as long as the type is implement the interface of `sql.Scanner` and `driver.Valuer`.
+
+### Insert SQL fragments
+
+`InsertColumnsSQL()` returns a parenthesized, comma-separated list of dialect-quoted column identifiers, excluding columns that are not insertable. For example, MySQL returns `` (`name`,`age`) ``. Use this fragment directly after the table name; do not add another pair of parentheses.
+
+`InsertPlaceholdersSQL(row)` returns a parenthesized row of placeholders or SQL value expressions. `InsertValues()` provides the corresponding argument values.

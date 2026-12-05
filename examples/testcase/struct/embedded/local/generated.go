@@ -32,7 +32,7 @@ func (v *B) Addrs() []any {
 		&v.ts.OK,      // 4 - ok
 	}
 }
-func (B) SQLInsertPlaceholders(row int) string {
+func (B) InsertPlaceholdersSQL(row int) string {
 	return "(?,?,?,?,?)" // 5
 }
 func (v B) InsertOneStmt() (string, []any) {

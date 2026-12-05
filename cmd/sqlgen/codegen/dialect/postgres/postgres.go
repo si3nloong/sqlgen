@@ -60,3 +60,18 @@ func (d postgresDriver) BuildSelectOneStmt(q dialect.SelectOneQuery) (string, er
 	}
 	return "SELECT " + strings.Join(q.Projections, ",") + " FROM " + q.Table + " WHERE " + predicate + " LIMIT 1;", nil
 }
+
+func (d postgresDriver) BuildUpdateOneStmt(q dialect.UpdateOneQuery) (string, error) {
+	if len(q.Assignments) == 0 || len(q.KeyColumns) == 0 {
+		return "", fmt.Errorf("sqlgen: update by primary key requires assignments and key columns")
+	}
+	vars := make([]string, len(q.KeyColumns))
+	for i := range vars {
+		vars[i] = d.QuoteVar(len(q.Assignments) + i + 1)
+	}
+	predicate := q.KeyColumns[0] + " = " + vars[0]
+	if len(q.KeyColumns) > 1 {
+		predicate = "(" + strings.Join(q.KeyColumns, ",") + ") = (" + strings.Join(vars, ",") + ")"
+	}
+	return "UPDATE " + q.Table + " SET " + strings.Join(q.Assignments, ",") + " WHERE " + predicate + ";", nil
+}
