@@ -11,6 +11,7 @@ import (
 	"testing"
 	"text/template"
 
+	dialects "github.com/si3nloong/sqlgen/cmd/sqlgen/codegen/dialect"
 	"golang.org/x/tools/imports"
 )
 
@@ -29,6 +30,10 @@ func TestDatabaseTemplate(t *testing.T) {
 	}
 	write(filepath.Join(dir, "go.mod"), []byte("module dbtest\n\ngo 1.27\n\nrequire github.com/si3nloong/sqlgen v0.0.0\nreplace github.com/si3nloong/sqlgen => "+strconv.Quote(root)+"\n"))
 	for _, dialect := range []string{"mysql", "sqlite", "postgres", "mssql"} {
+		d, ok := dialects.GetDialect(dialect)
+		if !ok {
+			t.Fatalf("missing dialect %s", dialect)
+		}
 		dest := filepath.Join(dir, dialect)
 		if err := os.Mkdir(dest, 0700); err != nil {
 			t.Fatal(err)
@@ -37,7 +42,7 @@ func TestDatabaseTemplate(t *testing.T) {
 		funcs := template.FuncMap{
 			"keyFinderMethod":  func() string { return methodName(sqlKeyFinder) },
 			"keyUpdaterMethod": func() string { return methodName(sqlKeyUpdater) },
-			"driver":           func() string { return dialect },
+			"config":           d.Config,
 			"reserveImport":    func(p string) string { importPaths = append(importPaths, strconv.Quote(p)); return "" },
 			"quote":            strconv.Quote,
 			"quoteVar": func(i int) string {
@@ -60,6 +65,7 @@ func TestDatabaseTemplate(t *testing.T) {
 				return "?"
 			},
 		}
+		// Deliberately omit driver: SQL generation must depend on dialect settings.
 		tmpl, err := template.New("db.go.tpl").Funcs(funcs).ParseFS(codegenTemplates, "templates/db.go.tpl")
 		if err != nil {
 			t.Fatal(err)
@@ -82,6 +88,7 @@ func TestDatabaseTemplate(t *testing.T) {
 			write(filepath.Join(dest, "db_test.go"), tests)
 			continue
 		}
+		funcs["driver"] = func() string { return dialect }
 		tests, err := template.New("db_regression_test.go.tpl").Delims("[[", "]]").Funcs(funcs).ParseFiles("testdata/db_regression_test.go.tpl")
 		if err != nil {
 			t.Fatal(err)

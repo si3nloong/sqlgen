@@ -1631,7 +1631,7 @@ func strf(v any) string {
 		case reflect.Float32, reflect.Float64:
 			return strconv.FormatFloat(vt.Float(), 'f', 10, 64)
 		default:
-			return fmt.Sprintf("%v", val)
+			return fmt.Sprintf("%v", v)
 		}
 	}
 }

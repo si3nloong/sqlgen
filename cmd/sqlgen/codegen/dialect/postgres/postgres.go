@@ -75,3 +75,14 @@ func (d postgresDriver) BuildUpdateOneStmt(q dialect.UpdateOneQuery) (string, er
 	}
 	return "UPDATE " + q.Table + " SET " + strings.Join(q.Assignments, ",") + " WHERE " + predicate + ";", nil
 }
+
+func (*postgresDriver) Config() *dialect.Config {
+	return &dialect.Config{
+		SupportReturning:      true,
+		SupportFullJoin:       true,
+		UseOnConflict:         true,
+		UseRowValueComparison: true,
+		SupportKeyLockModes:   true,
+		UsePostgresQuoting:    true,
+	}
+}

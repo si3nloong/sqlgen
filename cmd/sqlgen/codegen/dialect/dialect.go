@@ -22,8 +22,25 @@ type DownFunc func(w io.Writer) error
 
 type GoExpr string
 
+// Config selects the SQL features used by the database helper template.
+// These settings describe generated behavior, not every feature a server supports.
 type Config struct {
-	SupportReturn bool
+	SupportReturning         bool // INSERT uses RETURNING and scans the returned rows.
+	SupportLimitInUpdateStmt bool
+	SupportLimitInDeleteStmt bool
+	SupportFullJoin          bool
+	UseOutputInserted        bool // INSERT reads identity values with OUTPUT INSERTED.
+	UseMergeUpsert           bool
+	UseOnConflict            bool
+	UseTop                   bool // SELECT/UPDATE/DELETE put the row limit after the verb.
+	UseOffsetFetch           bool
+	UseRowValueComparison    bool
+	UseLockHints             bool
+	SupportKeyLockModes      bool
+	UsePostgresQuoting       bool
+	UseUnicodeStringLiterals bool
+	MaxInsertRows            int // Zero means no configured batch limit.
+	MaxBindParams            int // Zero means no configured parameter limit.
 }
 
 // SelectOneQuery contains prepared SQL fragments, not Go source expressions.
@@ -49,6 +66,9 @@ type UpdateOneQuery struct {
 }
 
 type Dialect interface {
+	// Config returns non-nil settings for generated database helpers.
+	Config() *Config
+
 	// BuildUpdateOneStmt builds a complete query, including its terminating semicolon.
 	BuildUpdateOneStmt(UpdateOneQuery) (string, error)
 

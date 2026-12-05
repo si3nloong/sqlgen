@@ -894,7 +894,6 @@ func (s UpdateStmt) WriteSQL(w sequel.Stmt) error {
 	if s.Table == "" {
 		return fmt.Errorf("missing table name for UPDATE statement")
 	}
-
 	if len(s.OrderBy) > 0 {
 		return fmt.Errorf("mssql: UPDATE does not support ORDER BY")
 	}
@@ -902,7 +901,6 @@ func (s UpdateStmt) WriteSQL(w sequel.Stmt) error {
 	if s.Limit > 0 {
 		w.WriteString("TOP (" + strconv.Itoa(int(s.Limit)) + ") ")
 	}
-
 	w.WriteString(s.Table)
 	if len(s.Set) > 0 {
 		w.WriteString(" SET ")
@@ -946,7 +944,6 @@ func (s DeleteStmt) WriteSQL(w sequel.Stmt) error {
 	if s.FromTable == "" {
 		return fmt.Errorf("missing table name for DELETE FROM statement")
 	}
-
 	if len(s.OrderBy) > 0 {
 		return fmt.Errorf("mssql: DELETE does not support ORDER BY")
 	}
@@ -955,7 +952,6 @@ func (s DeleteStmt) WriteSQL(w sequel.Stmt) error {
 		w.WriteString("TOP (" + strconv.Itoa(int(s.Limit)) + ") ")
 	}
 	w.WriteString("FROM ")
-
 	w.WriteString(s.FromTable)
 	if s.Where != nil {
 		w.WriteString(" WHERE ")
@@ -1167,10 +1163,10 @@ func sqlPlaceholders(noOfArgs, offset int) string {
 // sqlPlaceholderEnd is the exclusive end of placeholder n (1 <= n <= 100).
 func sqlPlaceholderEnd(n int) int {
 	if n < 10 {
-		return n*4 - 1 // One digit, the parameter prefix, and the separating comma.
+		return n*(len("@p")+2) - 1 // One digit, the parameter prefix, and the separating comma.
 	}
 	if n < 100 {
-		return n*5 - 10 // The first nine placeholders have one fewer digit.
+		return n*(len("@p")+3) - 10 // The first nine placeholders have one fewer digit.
 	}
 	return len(sqlPlaceholder)
 }
@@ -1215,7 +1211,7 @@ func strf(v any) string {
 		case reflect.Float32, reflect.Float64:
 			return strconv.FormatFloat(vt.Float(), 'f', 10, 64)
 		default:
-			return fmt.Sprintf("%v", val)
+			return fmt.Sprintf("%v", v)
 		}
 	}
 }

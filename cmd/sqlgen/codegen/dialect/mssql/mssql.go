@@ -54,3 +54,19 @@ func (d mssqlDriver) BuildUpdateOneStmt(q dialect.UpdateOneQuery) (string, error
 	predicate := strings.Join(predicates, " AND ")
 	return "UPDATE " + q.Table + " SET " + strings.Join(q.Assignments, ",") + " WHERE " + predicate + ";", nil
 }
+
+func (*mssqlDriver) Config() *dialect.Config {
+	return &dialect.Config{
+		SupportLimitInUpdateStmt: true,
+		SupportLimitInDeleteStmt: true,
+		SupportFullJoin:          true,
+		UseOutputInserted:        true,
+		UseMergeUpsert:           true,
+		UseTop:                   true,
+		UseOffsetFetch:           true,
+		UseLockHints:             true,
+		UseUnicodeStringLiterals: true,
+		MaxInsertRows:            1000,
+		MaxBindParams:            2100,
+	}
+}

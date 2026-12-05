@@ -1626,10 +1626,10 @@ func sqlPlaceholders(noOfArgs, offset int) string {
 // sqlPlaceholderEnd is the exclusive end of placeholder n (1 <= n <= 100).
 func sqlPlaceholderEnd(n int) int {
 	if n < 10 {
-		return n*3 - 1 // One digit, the parameter prefix, and the separating comma.
+		return n*(len(`$`)+2) - 1 // One digit, the parameter prefix, and the separating comma.
 	}
 	if n < 100 {
-		return n*4 - 10 // The first nine placeholders have one fewer digit.
+		return n*(len(`$`)+3) - 10 // The first nine placeholders have one fewer digit.
 	}
 	return len(sqlPlaceholder)
 }
@@ -1674,7 +1674,7 @@ func strf(v any) string {
 		case reflect.Float32, reflect.Float64:
 			return strconv.FormatFloat(vt.Float(), 'f', 10, 64)
 		default:
-			return fmt.Sprintf("%v", val)
+			return fmt.Sprintf("%v", v)
 		}
 	}
 }

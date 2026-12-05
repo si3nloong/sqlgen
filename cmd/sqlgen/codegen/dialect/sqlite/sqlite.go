@@ -76,3 +76,12 @@ func (d sqliteDriver) BuildUpdateOneStmt(q dialect.UpdateOneQuery) (string, erro
 	}
 	return "UPDATE " + q.Table + " SET " + strings.Join(q.Assignments, ",") + " WHERE " + predicate + ";", nil
 }
+
+func (*sqliteDriver) Config() *dialect.Config {
+	return &dialect.Config{
+		SupportLimitInUpdateStmt: true,
+		SupportLimitInDeleteStmt: true,
+		SupportFullJoin:          true,
+		UseRowValueComparison:    true,
+	}
+}

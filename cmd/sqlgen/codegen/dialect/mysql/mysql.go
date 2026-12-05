@@ -93,3 +93,11 @@ func (d mysqlDriver) BuildUpdateOneStmt(q dialect.UpdateOneQuery) (string, error
 	}
 	return "UPDATE " + q.Table + " SET " + strings.Join(q.Assignments, ",") + " WHERE " + predicate + ";", nil
 }
+
+func (*mysqlDriver) Config() *dialect.Config {
+	return &dialect.Config{
+		SupportLimitInUpdateStmt: true,
+		SupportLimitInDeleteStmt: true,
+		UseRowValueComparison:    true,
+	}
+}

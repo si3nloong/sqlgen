@@ -59,6 +59,7 @@ func renderTemplate(
 		"keyFinderMethod":  func() string { return methodName(sqlKeyFinder) },
 		"keyUpdaterMethod": func() string { return methodName(sqlKeyUpdater) },
 		"driver":           g.dialect.Driver,
+		"config":           g.dialect.Config,
 		"quote":            g.Quote,
 		"quoteVar":         g.dialect.QuoteVar,
 		"isStaticVar": func() bool {

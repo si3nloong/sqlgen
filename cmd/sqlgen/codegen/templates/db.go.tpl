@@ -14,7 +14,7 @@
 // sqlPlaceholder contains the first 100 placeholders for this dialect.
 const sqlPlaceholder = "{{ range $i := 101 }}{{ if $i }}{{ if ne $i 1 }},{{ end }}{{ quoteVar $i }}{{ end }}{{ end }}"
 
-{{ if eq driver "mssql" }}
+{{ if (config).UseOutputInserted }}
 type autoIncrKeyInserter interface {
 	sequel.AutoIncrKeyer
 	sequel.SingleInserter
@@ -92,12 +92,12 @@ func Insert[T sequel.ColumnValuer](ctx context.Context, db sequel.DB, data []T) 
 	for start := 0; start < len(data); {
 		columns, _ := mssqlInsertValues(data[start])
 		n := len(columns)
-		if n > 2100 {
-			return nil, fmt.Errorf("mssql: insert exceeds 2100 parameters")
+		if n > {{ (config).MaxBindParams }} {
+			return nil, fmt.Errorf("mssql: insert exceeds {{ (config).MaxBindParams }} parameters")
 		}
 		batch := 1
 		if n > 0 {
-			batch = min(1000, 2100/n, len(data)-start)
+			batch = min({{ (config).MaxInsertRows }}, {{ (config).MaxBindParams }}/n, len(data)-start)
 		}
 		query := "INSERT INTO " + DbTable(data[start])
 		args := make([]any, 0, n*batch)
@@ -132,81 +132,8 @@ func Insert[T sequel.ColumnValuer](ctx context.Context, db sequel.DB, data []T) 
 	return sequel.NewRowsAffectedResult(total), nil
 }
 
-// UpsertOne uses HOLDLOCK to serialize competing inserts of the same key.
-func UpsertOne[T sequel.KeyValuer, Ptr sequel.KeyValueScanner[T]](ctx context.Context, db sequel.DB, model Ptr, override bool, omittedFields ...string) (sql.Result, error) {
-	return mssqlUpsert(ctx, db, model, override, omittedFields...)
-}
-
-func mssqlUpsert(ctx context.Context, db sequel.DB, model sequel.KeyValuer, override bool, omittedFields ...string) (sql.Result, error) {
-	columns, args := TableColumns(model), model.Values()
-	var keys []string
-	switch v := any(model).(type) {
-	case sequel.PrimaryKeyer:
-		name, _, _ := v.PK()
-		keys = []string{name}
-	case sequel.CompositeKeyer:
-		keys, _, _ = v.CompositeKey()
-	default:
-		return nil, fmt.Errorf("mssql: upsert requires a primary key")
-	}
-	if len(columns) == 0 || len(columns) != len(args) || len(args) > 2100 {
-		return nil, fmt.Errorf("mssql: invalid upsert column count")
-	}
-	query := "MERGE INTO " + DbTable(model) + " WITH (HOLDLOCK) AS target USING (VALUES " + sqlPlaceholders(len(args), 0) + ") AS source (" + strings.Join(columns, ",") + ") ON "
-	for i, key := range keys {
-		if i > 0 {
-			query += " AND "
-		}
-		query += "target." + key + " = source." + key
-	}
-	omitted := make(map[string]bool)
-	for _, key := range keys {
-		omitted[key] = true
-	}
-	for _, col := range omittedFields {
-		omitted[col] = true
-	}
-	insertCols, _ := mssqlInsertValues(model)
-	var sets []string
-	rawColumns := model.Columns()
-	for _, col := range insertCols {
-		skip := omitted[col]
-		for i, name := range columns {
-			if name == col && omitted[rawColumns[i]] {
-				skip = true
-			}
-		}
-		if !skip {
-			sets = append(sets, "target."+col+" = source."+col)
-		}
-	}
-	if override && len(sets) > 0 {
-		query += " WHEN MATCHED THEN UPDATE SET " + strings.Join(sets, ",")
-	}
-	if len(insertCols) == 0 {
-		return nil, fmt.Errorf("mssql: upsert requires an insertable column")
-	}
-	query += " WHEN NOT MATCHED THEN INSERT (" + strings.Join(insertCols, ",") + ") VALUES (source." + strings.Join(insertCols, ",source.") + ");"
-	return db.ExecContext(ctx, query, args...)
-}
-
-func Upsert[T sequel.KeyValuer, Ptr sequel.KeyValueScanner[T]](ctx context.Context, db sequel.DB, data []T, override bool, omittedFields ...string) (sql.Result, error) {
-	var total int64
-	for i := range data {
-		result, err := mssqlUpsert(ctx, db, data[i], override, omittedFields...)
-		if err != nil {
-			return nil, err
-		}
-		count, err := result.RowsAffected()
-		if err != nil {
-			return nil, err
-		}
-		total += count
-	}
-	return sequel.NewRowsAffectedResult(total), nil
-}
 {{ else }}
-{{ if eq driver "postgres" -}}
+{{ if (config).SupportReturning -}}
 {{- /* postgres */ -}}
 func InsertOne[T sequel.ColumnValuer, Ptr interface {
 	sequel.ColumnValuer
@@ -295,7 +222,7 @@ func InsertOne[T sequel.ColumnValuer, Ptr interface {
 }
 {{ end }}
 
-{{ if eq driver "postgres" -}}
+{{ if (config).SupportReturning -}}
 {{- /* postgres */ -}}
 // Insert is a helper function to insert multiple records.
 func Insert[T sequel.ColumnValuer, Ptr sequel.PtrScanner[T]](ctx context.Context, db sequel.DB, data []T) (sql.Result, error) {
@@ -456,7 +383,84 @@ func Insert[T sequel.ColumnValuer](ctx context.Context, db sequel.DB, data []T) 
 }
 {{ end }}
 
-{{ if eq driver "postgres" -}}
+{{ end }}
+
+{{ if (config).UseMergeUpsert }}
+// UpsertOne uses HOLDLOCK to serialize competing inserts of the same key.
+func UpsertOne[T sequel.KeyValuer, Ptr sequel.KeyValueScanner[T]](ctx context.Context, db sequel.DB, model Ptr, override bool, omittedFields ...string) (sql.Result, error) {
+	return mssqlUpsert(ctx, db, model, override, omittedFields...)
+}
+
+func mssqlUpsert(ctx context.Context, db sequel.DB, model sequel.KeyValuer, override bool, omittedFields ...string) (sql.Result, error) {
+	columns, args := TableColumns(model), model.Values()
+	var keys []string
+	switch v := any(model).(type) {
+	case sequel.PrimaryKeyer:
+		name, _, _ := v.PK()
+		keys = []string{name}
+	case sequel.CompositeKeyer:
+		keys, _, _ = v.CompositeKey()
+	default:
+		return nil, fmt.Errorf("mssql: upsert requires a primary key")
+	}
+	if len(columns) == 0 || len(columns) != len(args) || len(args) > {{ (config).MaxBindParams }} {
+		return nil, fmt.Errorf("mssql: invalid upsert column count")
+	}
+	query := "MERGE INTO " + DbTable(model) + " WITH (HOLDLOCK) AS target USING (VALUES " + sqlPlaceholders(len(args), 0) + ") AS source (" + strings.Join(columns, ",") + ") ON "
+	for i, key := range keys {
+		if i > 0 {
+			query += " AND "
+		}
+		query += "target." + key + " = source." + key
+	}
+	omitted := make(map[string]bool)
+	for _, key := range keys {
+		omitted[key] = true
+	}
+	for _, col := range omittedFields {
+		omitted[col] = true
+	}
+	insertCols, _ := mssqlInsertValues(model)
+	var sets []string
+	rawColumns := model.Columns()
+	for _, col := range insertCols {
+		skip := omitted[col]
+		for i, name := range columns {
+			if name == col && omitted[rawColumns[i]] {
+				skip = true
+			}
+		}
+		if !skip {
+			sets = append(sets, "target."+col+" = source."+col)
+		}
+	}
+	if override && len(sets) > 0 {
+		query += " WHEN MATCHED THEN UPDATE SET " + strings.Join(sets, ",")
+	}
+	if len(insertCols) == 0 {
+		return nil, fmt.Errorf("mssql: upsert requires an insertable column")
+	}
+	query += " WHEN NOT MATCHED THEN INSERT (" + strings.Join(insertCols, ",") + ") VALUES (source." + strings.Join(insertCols, ",source.") + ");"
+	return db.ExecContext(ctx, query, args...)
+}
+
+func Upsert[T sequel.KeyValuer, Ptr sequel.KeyValueScanner[T]](ctx context.Context, db sequel.DB, data []T, override bool, omittedFields ...string) (sql.Result, error) {
+	var total int64
+	for i := range data {
+		result, err := mssqlUpsert(ctx, db, data[i], override, omittedFields...)
+		if err != nil {
+			return nil, err
+		}
+		count, err := result.RowsAffected()
+		if err != nil {
+			return nil, err
+		}
+		total += count
+	}
+	return sequel.NewRowsAffectedResult(total), nil
+}
+{{ else }}
+{{ if (config).UseOnConflict -}}
 {{- /* postgres */ -}}
 type setOnUpsertOmitter interface {
 	OnUpsertOmitColumns() []string
@@ -1059,13 +1063,13 @@ func FindByPK[T sequel.KeyScanner, Ptr sequel.KeyPtrScanner[T]](ctx context.Cont
 	case sequel.PrimaryKeyer:
 		pkName, _, pk := v.PK()
 		stmt := strpool.AcquireString()
-		stmt.WriteString("SELECT {{ if eq driver "mssql" }}TOP (1) {{ end }}")
+		stmt.WriteString("SELECT {{ if (config).UseTop }}TOP (1) {{ end }}")
 		writeJoin(stmt, TableColumns(model))
 		stmt.WriteString(" FROM ")
 		stmt.WriteString(DbTable(model))
 		stmt.WriteString(" WHERE ")
 		stmt.WriteString(pkName)
-		stmt.WriteString(" = {{ quoteVar 1 }}{{ if ne driver "mssql" }} LIMIT 1{{ end }};")
+		stmt.WriteString(" = {{ quoteVar 1 }}{{ if not (config).UseTop }} LIMIT 1{{ end }};")
 		row := db.QueryRowContext(ctx, stmt.String(), pk)
 		strpool.ReleaseString(stmt)
 		return row.Scan(model.Addrs()...)
@@ -1073,11 +1077,11 @@ func FindByPK[T sequel.KeyScanner, Ptr sequel.KeyPtrScanner[T]](ctx context.Cont
 		keyNames, _, keys := v.CompositeKey()
 		{{ if isStaticVar -}}
 		stmt := strpool.AcquireString()
-		stmt.WriteString("SELECT {{ if eq driver "mssql" }}TOP (1) {{ end }}")
+		stmt.WriteString("SELECT {{ if (config).UseTop }}TOP (1) {{ end }}")
 		writeJoin(stmt, TableColumns(model))
 		stmt.WriteString(" FROM ")
 		stmt.WriteString(DbTable(model))
-		{{ if eq driver "mssql" -}}
+		{{ if not (config).UseRowValueComparison -}}
 		stmt.WriteString(" WHERE ")
 		writeKeyPredicate(stmt, keyNames, 0)
 		stmt.WriteString(";")
@@ -1086,18 +1090,18 @@ func FindByPK[T sequel.KeyScanner, Ptr sequel.KeyPtrScanner[T]](ctx context.Cont
 		writeJoin(stmt, keyNames)
 		stmt.WriteString(") = ")
 		stmt.WriteString(sqlPlaceholders(len(keyNames), 0))
-		stmt.WriteString("{{ if ne driver "mssql" }} LIMIT 1{{ end }};")
+		stmt.WriteString("{{ if not (config).UseTop }} LIMIT 1{{ end }};")
 		{{ end -}}
 		row := db.QueryRowContext(ctx, stmt.String(), keys...)
 		strpool.ReleaseString(stmt)
 		return row.Scan(model.Addrs()...)
 		{{ else -}}
 		stmt := strpool.AcquireString()
-		stmt.WriteString("SELECT {{ if eq driver "mssql" }}TOP (1) {{ end }}")
+		stmt.WriteString("SELECT {{ if (config).UseTop }}TOP (1) {{ end }}")
 		writeJoin(stmt, TableColumns(model))
 		stmt.WriteString(" FROM ")
 		stmt.WriteString(DbTable(model))
-		{{ if eq driver "mssql" -}}
+		{{ if not (config).UseRowValueComparison -}}
 		stmt.WriteString(" WHERE ")
 		writeKeyPredicate(stmt, keyNames, 0)
 		stmt.WriteString(";")
@@ -1106,7 +1110,7 @@ func FindByPK[T sequel.KeyScanner, Ptr sequel.KeyPtrScanner[T]](ctx context.Cont
 		writeJoin(stmt, keyNames)
 		stmt.WriteString(") = ")
 		stmt.WriteString(sqlPlaceholders(len(keyNames), 0))
-		stmt.WriteString("{{ if ne driver "mssql" }} LIMIT 1{{ end }};")
+		stmt.WriteString("{{ if not (config).UseTop }} LIMIT 1{{ end }};")
 		{{ end -}}
 		row := db.QueryRowContext(ctx, stmt.String(), keys...)
 		strpool.ReleaseString(stmt)
@@ -1182,7 +1186,7 @@ func UpdateByPK[T sequel.KeyValuer](ctx context.Context, db sequel.DB, model T) 
 			stmt.WriteString(" = ")
 			stmt.WriteString(wrapVar(i + 1))
 		}
-		{{ if eq driver "mssql" -}}
+		{{ if not (config).UseRowValueComparison -}}
 		stmt.WriteString(" WHERE ")
 		writeKeyPredicate(stmt, keyNames, noOfColumn)
 		stmt.WriteString(";")
@@ -1224,7 +1228,7 @@ func DeleteByPK[T sequel.KeyValuer](ctx context.Context, db sequel.DB, model T) 
 		stmt := strpool.AcquireString()
 		stmt.WriteString("DELETE FROM ")
 		stmt.WriteString(DbTable(model))
-		{{ if eq driver "mssql" -}}
+		{{ if not (config).UseRowValueComparison -}}
 		stmt.WriteString(" WHERE ")
 		writeKeyPredicate(stmt, keyNames, 0)
 		stmt.WriteString(";")
@@ -1242,7 +1246,7 @@ func DeleteByPK[T sequel.KeyValuer](ctx context.Context, db sequel.DB, model T) 
 		stmt := strpool.AcquireString()
 		stmt.WriteString("DELETE FROM ")
 		stmt.WriteString(DbTable(model))
-		{{ if eq driver "mssql" -}}
+		{{ if not (config).UseRowValueComparison -}}
 		stmt.WriteString(" WHERE ")
 		writeKeyPredicate(stmt, keyNames, 0)
 		stmt.WriteString(";")
@@ -1267,20 +1271,20 @@ type LockMode uint
 
 const (
 	LockForUpdate LockMode = iota
-{{ if eq driver "postgres" -}}
+{{ if (config).SupportKeyLockModes -}}
 	LockForNoKeyUpdate
 {{ end -}}
 	LockForShare
-{{ if eq driver "postgres" -}}
+{{ if (config).SupportKeyLockModes -}}
 	LockForKeyShare
 {{ end -}}
 )
 
-{{ if eq driver "postgres" -}}
+{{ if (config).SupportKeyLockModes -}}
 const lockModeNames = "FOR UPDATEFOR NO KEY UPDATEFOR SHAREFOR KEY SHARE"
 
 var lockModeIndex = [...]uint8{0, 10, 27, 36, 49}
-{{ else if eq driver "mssql" -}}
+{{ else if (config).UseLockHints -}}
 const lockModeNames = "WITH (UPDLOCK, ROWLOCK)WITH (HOLDLOCK, ROWLOCK)"
 var lockModeIndex = [...]uint8{0, 23, 47}
 {{ else -}}
@@ -1305,18 +1309,18 @@ func FindByPKWithLock[T sequel.KeyScanner, Ptr sequel.KeyPtrScanner[T]](ctx cont
 	switch v := any(model).(type) {
 	case sequel.PrimaryKeyer:
 		pkName, _, pk := v.PK()
-		stmt.WriteString("SELECT {{ if eq driver "mssql" }}TOP (1) {{ end }}")
+		stmt.WriteString("SELECT {{ if (config).UseTop }}TOP (1) {{ end }}")
 		writeJoin(stmt, TableColumns(model))
 		stmt.WriteString(" FROM ")
 		stmt.WriteString(DbTable(model))
-		{{ if eq driver "mssql" -}}
+		{{ if (config).UseLockHints -}}
 		stmt.WriteString(" ")
 		stmt.WriteString(locker.SQLLock())
 		{{ end -}}
 		stmt.WriteString(" WHERE ")
 		stmt.WriteString(pkName)
-		stmt.WriteString(" = {{ quoteVar 1 }}{{ if ne driver "mssql" }} LIMIT 1{{ end }} ")
-		{{ if ne driver "mssql" -}}
+		stmt.WriteString(" = {{ quoteVar 1 }}{{ if not (config).UseTop }} LIMIT 1{{ end }} ")
+		{{ if not (config).UseLockHints -}}
 		stmt.WriteString(locker.SQLLock())
 		{{ end -}}
 		stmt.WriteString(";")
@@ -1325,15 +1329,15 @@ func FindByPKWithLock[T sequel.KeyScanner, Ptr sequel.KeyPtrScanner[T]](ctx cont
 		return row.Scan(model.Addrs()...)
 	case sequel.CompositeKeyer:
 		keyNames, _, keys := v.CompositeKey()
-		stmt.WriteString("SELECT {{ if eq driver "mssql" }}TOP (1) {{ end }}")
+		stmt.WriteString("SELECT {{ if (config).UseTop }}TOP (1) {{ end }}")
 		writeJoin(stmt, TableColumns(model))
 		stmt.WriteString(" FROM ")
 		stmt.WriteString(DbTable(model))
-		{{ if eq driver "mssql" -}}
+		{{ if (config).UseLockHints -}}
 		stmt.WriteString(" ")
 		stmt.WriteString(locker.SQLLock())
 		{{ end -}}
-		{{ if eq driver "mssql" -}}
+		{{ if not (config).UseRowValueComparison -}}
 		stmt.WriteString(" WHERE ")
 		writeKeyPredicate(stmt, keyNames, 0)
 		{{ else -}}
@@ -1342,14 +1346,14 @@ func FindByPKWithLock[T sequel.KeyScanner, Ptr sequel.KeyPtrScanner[T]](ctx cont
 		{{ if isStaticVar -}}
 		stmt.WriteString(") = ")
 		stmt.WriteString(sqlPlaceholders(len(keyNames), 0))
-		stmt.WriteString("{{ if ne driver "mssql" }} LIMIT 1{{ end }} ")
+		stmt.WriteString("{{ if not (config).UseTop }} LIMIT 1{{ end }} ")
 		{{ else -}}
 		stmt.WriteString(") = ")
 		stmt.WriteString(sqlPlaceholders(len(keyNames), 0))
-		stmt.WriteString("{{ if ne driver "mssql" }} LIMIT 1{{ end }} ")
+		stmt.WriteString("{{ if not (config).UseTop }} LIMIT 1{{ end }} ")
 		{{ end -}}
 		{{ end -}}
-		{{ if ne driver "mssql" -}}
+		{{ if not (config).UseLockHints -}}
 		stmt.WriteString(locker.SQLLock())
 		{{ end -}}
 		stmt.WriteString(";")
@@ -1410,7 +1414,7 @@ func (r *Pager[T, Ptr]) Prev(ctx context.Context, db sequel.DB, cursor ...T) ite
 				}
 			}
 
-{{ if eq driver "mssql" }}
+{{ if (config).UseOffsetFetch }}
  if err = r.writePage(stmt, v, hasCursor, true); err != nil { yield(nil, err); return }
 {{ else }}
 			stmt.WriteString("SELECT ")
@@ -1611,7 +1615,7 @@ func (r *Pager[T, Ptr]) Next(ctx context.Context, db sequel.DB, cursor ...T) ite
 				}
 			}
 
-{{ if eq driver "mssql" }}
+{{ if (config).UseOffsetFetch }}
  if err = r.writePage(stmt, v, hasCursor, false); err != nil { yield(nil, err); return }
 {{ else }}
 			stmt.WriteString("SELECT ")
@@ -1828,7 +1832,7 @@ func LeftJoin(table string, on sequel.WhereClause) sequel.JoinClause {
 func RightJoin(table string, on sequel.WhereClause) sequel.JoinClause {
  return joinClause("RIGHT", table, on)
 }
-{{ if ne (driver) "mysql" }}func FullJoin(table string, on sequel.WhereClause) sequel.JoinClause {
+{{ if (config).SupportFullJoin }}func FullJoin(table string, on sequel.WhereClause) sequel.JoinClause {
  return joinClause("FULL", table, on)
 }
 {{ end }}
@@ -1863,7 +1867,7 @@ func (s SelectStmt) RightJoin(table string, on sequel.WhereClause) SelectStmt {
 	return s.Join(RightJoin(table, on))
 }
 
-{{ if ne (driver) "mysql" }}func (s SelectStmt) FullJoin(table string, on sequel.WhereClause) SelectStmt {
+{{ if (config).SupportFullJoin }}func (s SelectStmt) FullJoin(table string, on sequel.WhereClause) SelectStmt {
 	return s.Join(FullJoin(table, on))
 }
 {{ end }}
@@ -1915,7 +1919,7 @@ func (s SelectStmt) WriteSQL(w sequel.Stmt) error {
 			}
 		}
 	}
-	{{ if eq driver "mssql" -}}
+	{{ if (config).UseOffsetFetch -}}
 	if s.Limit > 0 || s.Offset > 0 {
 		if len(s.OrderBy) == 0 { 
 			w.WriteString(" ORDER BY (SELECT NULL)") 
@@ -2014,7 +2018,7 @@ func (s SelectOneStmt) RightJoin(table string, on sequel.WhereClause) SelectOneS
 	return s.Join(RightJoin(table, on))
 }
 
-{{ if ne (driver) "mysql" }}func (s SelectOneStmt) FullJoin(table string, on sequel.WhereClause) SelectOneStmt {
+{{ if (config).SupportFullJoin }}func (s SelectOneStmt) FullJoin(table string, on sequel.WhereClause) SelectOneStmt {
 	return s.Join(FullJoin(table, on))
 }
 {{ end }}
@@ -2029,7 +2033,7 @@ func (s SelectOneStmt) WriteSQL(w sequel.Stmt) error {
 		return fmt.Errorf("missing table name for SELECT statement")
 	}
 
-	w.WriteString("SELECT {{ if eq driver "mssql" }}TOP (1) {{ end }}")
+	w.WriteString("SELECT {{ if (config).UseTop }}TOP (1) {{ end }}")
 	if len(s.Select) > 0 {
 		writeJoin(w, s.Select)
 	} else {
@@ -2066,7 +2070,7 @@ func (s SelectOneStmt) WriteSQL(w sequel.Stmt) error {
 			}
 		}
 	}
-	w.WriteString("{{ if ne driver "mssql" }} LIMIT 1{{ end }};")
+	w.WriteString("{{ if not (config).UseTop }} LIMIT 1{{ end }};")
 	return nil
 }
 
@@ -2102,7 +2106,7 @@ type UpdateStmt struct {
 	Set		[]sequel.SetClause
 	Where	sequel.WhereClause
 	OrderBy []sequel.OrderByClause
-	{{ if ne driver "postgres" -}}
+	{{ if (config).SupportLimitInUpdateStmt -}}
 	{{- /* postgres */ -}}
 	Limit   uint16
 	{{ end -}}
@@ -2112,7 +2116,7 @@ type DeleteStmt struct {
 	FromTable string
 	Where     sequel.WhereClause
 	OrderBy   []sequel.OrderByClause
-	{{ if ne driver "postgres" -}}
+	{{ if (config).SupportLimitInDeleteStmt -}}
 	{{- /* postgres */ -}}
 	Limit     uint16
 	{{ end -}}
@@ -2123,11 +2127,17 @@ func (s UpdateStmt) WriteSQL(w sequel.Stmt) error {
 	if s.Table == "" {
 		return fmt.Errorf("missing table name for UPDATE statement")
 	}
-	{{ if eq driver "mssql" }}
- if len(s.OrderBy) > 0 { return fmt.Errorf("mssql: UPDATE does not support ORDER BY") }
- w.WriteString("UPDATE ")
- if s.Limit > 0 { w.WriteString("TOP (" + strconv.Itoa(int(s.Limit)) + ") ") }
-{{ else }}w.WriteString("UPDATE "){{ end }}
+	{{ if (config).UseTop -}}
+	if len(s.OrderBy) > 0 { 
+		return fmt.Errorf("mssql: UPDATE does not support ORDER BY")
+	}
+	w.WriteString("UPDATE ")
+	if s.Limit > 0 { 
+		w.WriteString("TOP (" + strconv.Itoa(int(s.Limit)) + ") ") 
+	}
+	{{ else -}}
+	w.WriteString("UPDATE ")
+	{{ end -}}
 	w.WriteString(s.Table)
 	if len(s.Set) > 0 {
 		w.WriteString(" SET ")
@@ -2162,7 +2172,7 @@ func (s UpdateStmt) WriteSQL(w sequel.Stmt) error {
 			}
 		}
 	}
-	{{ if and (ne driver "postgres") (ne driver "mssql") -}}
+	{{ if and (config).SupportLimitInUpdateStmt (not (config).UseTop) -}}
 	{{- /* postgres */ -}}
 	if s.Limit > 0 {
 		w.WriteString(" LIMIT ")
@@ -2178,12 +2188,18 @@ func (s DeleteStmt) WriteSQL(w sequel.Stmt) error {
 	if s.FromTable == "" {
 		return fmt.Errorf("missing table name for DELETE FROM statement")
 	}
-	{{ if eq driver "mssql" }}
- if len(s.OrderBy) > 0 { return fmt.Errorf("mssql: DELETE does not support ORDER BY") }
- w.WriteString("DELETE ")
- if s.Limit > 0 { w.WriteString("TOP (" + strconv.Itoa(int(s.Limit)) + ") ") }
- w.WriteString("FROM ")
-{{ else }}w.WriteString("DELETE FROM "){{ end }}
+	{{ if (config).UseTop -}}
+	if len(s.OrderBy) > 0 { 
+		return fmt.Errorf("mssql: DELETE does not support ORDER BY")
+	}
+	w.WriteString("DELETE ")
+	if s.Limit > 0 { 
+		w.WriteString("TOP (" + strconv.Itoa(int(s.Limit)) + ") ") 
+	}
+	w.WriteString("FROM ")
+	{{ else -}}
+	w.WriteString("DELETE FROM ")
+	{{ end -}}
 	w.WriteString(s.FromTable)
 	if s.Where != nil {
 		w.WriteString(" WHERE ")
@@ -2203,7 +2219,7 @@ func (s DeleteStmt) WriteSQL(w sequel.Stmt) error {
 			}
 		}
 	}
-	{{ if and (ne driver "postgres") (ne driver "mssql") -}}
+	{{ if and (config).SupportLimitInDeleteStmt (not (config).UseTop) -}}
 	{{- /* postgres */ -}}
 	if s.Limit > 0 {
 		w.WriteString(" LIMIT ")
@@ -2307,11 +2323,11 @@ func (s *SqlStmt) WriteString(v string) (int, error) {
 }
 
 func (s *SqlStmt) Quote(v string) string {
-	{{ if eq driver "postgres" -}}
+	{{ if (config).UsePostgresQuoting -}}
 	return pgutil.Quote(v)
-	{{ else if eq driver "mssql" -}}
- return "N'" + strings.ReplaceAll(v, "'", "''") + "'"
-{{ else -}}
+	{{ else if (config).UseUnicodeStringLiterals -}}
+	return "N'" + strings.ReplaceAll(v, "'", "''") + "'"
+	{{ else -}}
 	return strconv.Quote(v)
 	{{ end -}}
 }
@@ -2430,10 +2446,10 @@ func sqlPlaceholders(noOfArgs, offset int) string {
 // sqlPlaceholderEnd is the exclusive end of placeholder n (1 <= n <= 100).
 func sqlPlaceholderEnd(n int) int {
 	if n < 10 {
-		return n*{{ if eq driver "mssql" }}4{{ else }}3{{ end }} - 1 // One digit, the parameter prefix, and the separating comma.
+		return n*(len({{ quote varRune }})+2) - 1 // One digit, the parameter prefix, and the separating comma.
 	}
 	if n < 100 {
-		return n*{{ if eq driver "mssql" }}5{{ else }}4{{ end }} - 10 // The first nine placeholders have one fewer digit.
+		return n*(len({{ quote varRune }})+3) - 10 // The first nine placeholders have one fewer digit.
 	}
 	return len(sqlPlaceholder)
 }
@@ -2450,13 +2466,13 @@ func strf(v any) string {
 	case nil:
 		return "NULL"
 	case string:
-	{{ if eq driver "postgres" -}}
+	{{ if (config).UsePostgresQuoting -}}
 		return pgutil.Quote(vi)
 	{{ else -}}
 		return strconv.Quote(vi)
 	{{ end -}}
 	case []byte:
-	{{ if eq driver "postgres" -}}
+	{{ if (config).UsePostgresQuoting -}}
 		return pgutil.Quote(unsafe.String(unsafe.SliceData(vi), len(vi)))
 	{{ else -}}
 		return strconv.Quote(unsafe.String(unsafe.SliceData(vi), len(vi)))
@@ -2479,7 +2495,7 @@ func strf(v any) string {
 		vt := reflect.ValueOf(v)
 		switch vt.Kind() {
 		case reflect.String:
-		{{ if eq driver "postgres" -}}
+		{{ if (config).UsePostgresQuoting -}}
 			return pgutil.Quote(vt.String())
 		{{ else -}}
 			return strconv.Quote(vt.String())
@@ -2493,7 +2509,7 @@ func strf(v any) string {
 		case reflect.Float32, reflect.Float64:
 			return strconv.FormatFloat(vt.Float(), 'f', 10, 64)
 		default:
-			return fmt.Sprintf("%v", val)
+			return fmt.Sprintf("%v", v)
 		}
 	}
 }
@@ -2526,7 +2542,7 @@ func writeJoin(w io.StringWriter, values []string) {
 	}
 }
 
-{{ if eq driver "mssql" }}
+{{ if not (config).UseRowValueComparison }}
 func writeKeyPredicate(w io.StringWriter, names []string, offset int) {
  for i, name := range names {
   if i > 0 { w.WriteString(" AND ") }
@@ -2535,7 +2551,7 @@ func writeKeyPredicate(w io.StringWriter, names []string, offset int) {
 }
 {{ end }}
 
-{{ if eq driver "mssql" }}
+{{ if (config).UseOffsetFetch }}
 func (r *Pager[T, Ptr]) writePage(stmt *SqlStmt, model T, hasCursor, reverse bool) error {
 	columns := TableColumns(model)
 	values := model.Values()
