@@ -42,7 +42,7 @@ func (v *Model) Addrs() []any {
 	}
 }
 func (Model) InsertColumnsSQL() string {
-	return "(`name`,`f`,`n`)"
+	return "(`name`,`f`,`n`)" // 3
 }
 func (Model) InsertPlaceholdersSQL(row int) string {
 	return "(?,?,?)" // 3

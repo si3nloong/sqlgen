@@ -57,7 +57,7 @@ func (v *AutoPkLocation) Addrs() []any {
 	}
 }
 func (AutoPkLocation) InsertColumnsSQL() string {
-	return "(`geo_point`,`ptr_geo_point`,`ptr_uuid`,`ptr_date`)"
+	return "(`geo_point`,`ptr_geo_point`,`ptr_uuid`,`ptr_date`)" // 4
 }
 func (AutoPkLocation) InsertPlaceholdersSQL(row int) string {
 	return "(?,?,?,?)" // 4

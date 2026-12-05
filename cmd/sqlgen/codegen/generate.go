@@ -286,7 +286,8 @@ loop:
 					for _, col := range insertColumns {
 						fmt.Fprint(w, g.getOrValue(importPkgs, "v", col), ",")
 					}
-					fprintfln(w, "}}")
+					fmt.Fprintf(w, "} // %d", noOfCols)
+					fprintfln(w, "}")
 				}
 				// If the insertable columns is not tally with the table columns means the struct has readonly columns
 				if noOfCols != len(t.Columns) || g.config.Driver == MsSQL {
@@ -299,7 +300,7 @@ loop:
 						stmt.WriteString(g.MustQuoteIdentifier(insertColumns[i].Name()))
 					}
 					stmt.WriteString(")")
-					fmt.Fprintf(w, "return %s", g.Quote(stmt.String()))
+					fprintfln(w, "return %s // %d", g.Quote(stmt.String()), noOfCols)
 					strpool.ReleaseString(stmt)
 					fprintfln(w, "}")
 				}

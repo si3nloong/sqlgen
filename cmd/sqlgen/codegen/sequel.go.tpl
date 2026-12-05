@@ -59,6 +59,11 @@ type Keyer interface {
 	HasPK()
 }
 
+type PrimaryKeyer interface {
+	Keyer
+	PK() (string, int, any)
+}
+
 type AutoIncrKeyer interface {
 	PrimaryKeyer
 	IsAutoIncr()
@@ -66,11 +71,6 @@ type AutoIncrKeyer interface {
 
 type AutoIncrKeyScanner interface {
 	ScanAutoIncr(int64) error
-}
-
-type PrimaryKeyer interface {
-	Keyer
-	PK() (string, int, any)
 }
 
 type CompositeKeyer interface {

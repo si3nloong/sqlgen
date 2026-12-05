@@ -67,7 +67,7 @@ func (v *Slice) Addrs() []any {
 	}
 }
 func (Slice) InsertColumnsSQL() string {
-	return "(`bool_list`,`str_list`,`custom_str_list`,`int_list`,`int_8_list`,`int_16_list`,`int_32_list`,`int_64_list`,`uint_list`,`uint_8_list`,`uint_16_list`,`uint_32_list`,`uint_64_list`,`f_32_list`,`f_64_list`)"
+	return "(`bool_list`,`str_list`,`custom_str_list`,`int_list`,`int_8_list`,`int_16_list`,`int_32_list`,`int_64_list`,`uint_list`,`uint_8_list`,`uint_16_list`,`uint_32_list`,`uint_64_list`,`f_32_list`,`f_64_list`)" // 15
 }
 func (Slice) InsertPlaceholdersSQL(row int) string {
 	return "(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)" // 15

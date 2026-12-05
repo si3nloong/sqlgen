@@ -74,7 +74,7 @@ func (v *User) Addrs() []any {
 	}
 }
 func (User) InsertColumnsSQL() string {
-	return "(`no`,`joined_time`,`address`,`kind`,`type`,`chan`,`postal_code`,`extra_info`,`nicknames`,`slice`,`map`,`nested`,`t`,`name`)"
+	return "(`no`,`joined_time`,`address`,`kind`,`type`,`chan`,`postal_code`,`extra_info`,`nicknames`,`slice`,`map`,`nested`,`t`,`name`)" // 14
 }
 func (User) InsertPlaceholdersSQL(row int) string {
 	return "(?,?,?,?,?,?,?,?,?,?,?,?,?,?)" // 14

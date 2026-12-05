@@ -27,7 +27,7 @@ func (v *Model) Addrs() []any {
 	}
 }
 func (Model) InsertColumnsSQL() string {
-	return "(`a`,`b`)"
+	return "(`a`,`b`)" // 2
 }
 func (Model) InsertPlaceholdersSQL(row int) string {
 	return "(?,?)" // 2
