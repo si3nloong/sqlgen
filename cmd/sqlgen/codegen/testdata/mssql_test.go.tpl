@@ -101,7 +101,7 @@ func TestPlaceholders(t *testing.T) {
 			for i := 0; i < count; i++ {
 				expected = append(expected, fmt.Sprintf("@p%d", offset+i+1))
 			}
-			if got := sqlPlaceholders(count, offset); got != strings.Join(expected, ",") {
+			if got := sqlPlaceholders(count, offset); got != "(" + strings.Join(expected, ",") + ")" {
 				t.Fatalf("%d/%d: %s", offset, count, got)
 			}
 		}

@@ -292,163 +292,163 @@ func (v Ptr) ColumnID() sequel.ColumnClause[int64] {
 	return sequel.PrimitiveColumn("id", v.ID)
 }
 func (v Ptr) ColumnStr() sequel.ColumnConvertClause[*string] {
-	return sequel.Column("str", v.Str, convertPtrstringToValue)
+	return sequel.Column("str", v.Str, convertPtrStringToValue)
 }
 func (v Ptr) ColumnBytes() sequel.ColumnConvertClause[*[]byte] {
-	return sequel.Column("bytes", v.Bytes, convertPtrSlicebyteToValue)
+	return sequel.Column("bytes", v.Bytes, convertPtrSliceByteToValue)
 }
 func (v Ptr) ColumnBool() sequel.ColumnConvertClause[*bool] {
-	return sequel.Column("bool", v.Bool, convertPtrboolToValue)
+	return sequel.Column("bool", v.Bool, convertPtrBoolToValue)
 }
 func (v Ptr) ColumnInt() sequel.ColumnConvertClause[*int] {
-	return sequel.Column("int", v.Int, convertPtrintToValue)
+	return sequel.Column("int", v.Int, convertPtrIntToValue)
 }
 func (v Ptr) ColumnInt8() sequel.ColumnConvertClause[*int8] {
-	return sequel.Column("int_8", v.Int8, convertPtrint8ToValue)
+	return sequel.Column("int_8", v.Int8, convertPtrInt8ToValue)
 }
 func (v Ptr) ColumnInt16() sequel.ColumnConvertClause[*int16] {
-	return sequel.Column("int_16", v.Int16, convertPtrint16ToValue)
+	return sequel.Column("int_16", v.Int16, convertPtrInt16ToValue)
 }
 func (v Ptr) ColumnInt32() sequel.ColumnConvertClause[*int32] {
-	return sequel.Column("int_32", v.Int32, convertPtrint32ToValue)
+	return sequel.Column("int_32", v.Int32, convertPtrInt32ToValue)
 }
 func (v Ptr) ColumnInt64() sequel.ColumnConvertClause[*int64] {
-	return sequel.Column("int_64", v.Int64, convertPtrint64ToValue)
+	return sequel.Column("int_64", v.Int64, convertPtrInt64ToValue)
 }
 func (v Ptr) ColumnUint() sequel.ColumnConvertClause[*uint] {
-	return sequel.Column("uint", v.Uint, convertPtruintToValue)
+	return sequel.Column("uint", v.Uint, convertPtrUintToValue)
 }
 func (v Ptr) ColumnUint8() sequel.ColumnConvertClause[*uint8] {
-	return sequel.Column("uint_8", v.Uint8, convertPtruint8ToValue)
+	return sequel.Column("uint_8", v.Uint8, convertPtrUint8ToValue)
 }
 func (v Ptr) ColumnUint16() sequel.ColumnConvertClause[*uint16] {
-	return sequel.Column("uint_16", v.Uint16, convertPtruint16ToValue)
+	return sequel.Column("uint_16", v.Uint16, convertPtrUint16ToValue)
 }
 func (v Ptr) ColumnUint32() sequel.ColumnConvertClause[*uint32] {
-	return sequel.Column("uint_32", v.Uint32, convertPtruint32ToValue)
+	return sequel.Column("uint_32", v.Uint32, convertPtrUint32ToValue)
 }
 func (v Ptr) ColumnUint64() sequel.ColumnConvertClause[*uint64] {
-	return sequel.Column("uint_64", v.Uint64, convertPtruint64ToValue)
+	return sequel.Column("uint_64", v.Uint64, convertPtrUint64ToValue)
 }
 func (v Ptr) ColumnF32() sequel.ColumnConvertClause[*float32] {
-	return sequel.Column("f_32", v.F32, convertPtrfloat32ToValue)
+	return sequel.Column("f_32", v.F32, convertPtrFloat32ToValue)
 }
 func (v Ptr) ColumnF64() sequel.ColumnConvertClause[*float64] {
-	return sequel.Column("f_64", v.F64, convertPtrfloat64ToValue)
+	return sequel.Column("f_64", v.F64, convertPtrFloat64ToValue)
 }
 func (v Ptr) ColumnTime() sequel.ColumnConvertClause[*time.Time] {
-	return sequel.Column("time", v.Time, convertPtrtimeTimeToValue)
+	return sequel.Column("time", v.Time, convertPtrTimeTimeToValue)
 }
 func (v Ptr) ColumnNested() sequel.ColumnConvertClause[*nested] {
-	return sequel.Column("nested", v.Nested, convertPtrnestedToValue)
+	return sequel.Column("nested", v.Nested, convertPtrNestedToValue)
 }
 func (v Ptr) ColumnEmbeddedTime() sequel.ColumnConvertClause[*time.Time] {
-	return sequel.Column("embedded_time", v.deepNested.embedded.EmbeddedTime, convertPtrtimeTimeToValue)
+	return sequel.Column("embedded_time", v.deepNested.embedded.EmbeddedTime, convertPtrTimeTimeToValue)
 }
 func (v Ptr) ColumnAnyTime() sequel.ColumnClause[time.Time] {
 	return sequel.PrimitiveColumn("any_time", v.deepNested.embedded.AnyTime)
 }
 func (v Ptr) ColumnPtrStr() sequel.ColumnConvertClause[*string] {
-	return sequel.Column("ptr_str", v.deepNested.embedded.PtrStr, convertPtrstringToValue)
+	return sequel.Column("ptr_str", v.deepNested.embedded.PtrStr, convertPtrStringToValue)
 }
 
-func convertPtruintToValue(val *uint) any {
+func convertPtrUintToValue(val *uint) any {
 	if val != nil {
 		return (int64)(*val)
 	}
 	return nil
 }
-func convertPtruint8ToValue(val *uint8) any {
+func convertPtrUint8ToValue(val *uint8) any {
 	if val != nil {
 		return (int64)(*val)
 	}
 	return nil
 }
-func convertPtruint64ToValue(val *uint64) any {
+func convertPtrUint64ToValue(val *uint64) any {
 	if val != nil {
 		return *val
 	}
 	return nil
 }
-func convertPtruint32ToValue(val *uint32) any {
+func convertPtrUint32ToValue(val *uint32) any {
 	if val != nil {
 		return (int64)(*val)
 	}
 	return nil
 }
-func convertPtruint16ToValue(val *uint16) any {
+func convertPtrUint16ToValue(val *uint16) any {
 	if val != nil {
 		return (int64)(*val)
 	}
 	return nil
 }
-func convertPtrtimeTimeToValue(val *time.Time) any {
+func convertPtrTimeTimeToValue(val *time.Time) any {
 	if val != nil {
 		return *val
 	}
 	return nil
 }
-func convertPtrstringToValue(val *string) any {
+func convertPtrStringToValue(val *string) any {
 	if val != nil {
 		return *val
 	}
 	return nil
 }
-func convertPtrnestedToValue(val *nested) any {
+func convertPtrSliceByteToValue(val *[]byte) any {
+	if val != nil {
+		return *val
+	}
+	return nil
+}
+func convertPtrNestedToValue(val *nested) any {
 	if val != nil {
 		return encoding.JSONValue(*val)
 	}
 	return nil
 }
-func convertPtrintToValue(val *int) any {
+func convertPtrIntToValue(val *int) any {
 	if val != nil {
 		return (int64)(*val)
 	}
 	return nil
 }
-func convertPtrint8ToValue(val *int8) any {
+func convertPtrInt8ToValue(val *int8) any {
 	if val != nil {
 		return (int64)(*val)
 	}
 	return nil
 }
-func convertPtrint64ToValue(val *int64) any {
+func convertPtrInt64ToValue(val *int64) any {
 	if val != nil {
 		return *val
 	}
 	return nil
 }
-func convertPtrint32ToValue(val *int32) any {
+func convertPtrInt32ToValue(val *int32) any {
 	if val != nil {
 		return (int64)(*val)
 	}
 	return nil
 }
-func convertPtrint16ToValue(val *int16) any {
+func convertPtrInt16ToValue(val *int16) any {
 	if val != nil {
 		return (int64)(*val)
 	}
 	return nil
 }
-func convertPtrfloat64ToValue(val *float64) any {
+func convertPtrFloat64ToValue(val *float64) any {
 	if val != nil {
 		return *val
 	}
 	return nil
 }
-func convertPtrfloat32ToValue(val *float32) any {
+func convertPtrFloat32ToValue(val *float32) any {
 	if val != nil {
 		return (float64)(*val)
 	}
 	return nil
 }
-func convertPtrboolToValue(val *bool) any {
-	if val != nil {
-		return *val
-	}
-	return nil
-}
-func convertPtrSlicebyteToValue(val *[]byte) any {
+func convertPtrBoolToValue(val *bool) any {
 	if val != nil {
 		return *val
 	}

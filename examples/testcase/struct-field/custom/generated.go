@@ -161,7 +161,7 @@ func (v Customer) ColumnAddress() sequel.ColumnClause[Addresses] {
 	return sequel.ValueColumn("address", v.Address)
 }
 func (v Customer) ColumnNicknames() sequel.ColumnConvertClause[[]longText] {
-	return sequel.Column("nicknames", v.Nicknames, convertSlicelongTextToValue)
+	return sequel.Column("nicknames", v.Nicknames, convertSliceLongTextToValue)
 }
 func (v Customer) ColumnStatus() sequel.ColumnClause[string] {
 	return sequel.PrimitiveColumn("status", v.Status)
@@ -179,7 +179,7 @@ func convertUint8ToValue(val uint8) any {
 func convertStateCodeToValue(val StateCode) any {
 	return (string)(val)
 }
-func convertSlicelongTextToValue(val []longText) any {
+func convertSliceLongTextToValue(val []longText) any {
 	return (sqltype.StringSlice[longText])(val)
 }
 func convertOrbPointToValue(val orb.Point) any {

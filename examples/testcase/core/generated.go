@@ -167,7 +167,7 @@ func (v User) ColumnChan() sequel.ColumnConvertClause[reflect.ChanDir] {
 	return sequel.Column("chan", v.Chan, convertReflectChanDirToValue)
 }
 func (v User) ColumnPostalCode() sequel.ColumnConvertClause[*string] {
-	return sequel.Column("postal_code", v.PostalCode, convertPtrstringToValue)
+	return sequel.Column("postal_code", v.PostalCode, convertPtrStringToValue)
 }
 
 type UserExtraInfoInlineStruct = struct {
@@ -181,13 +181,13 @@ func (v User) ColumnNicknames() sequel.ColumnConvertClause[[2]string] {
 	return sequel.Column("nicknames", v.Nicknames, convert2StringToValue)
 }
 func (v User) ColumnSlice() sequel.ColumnConvertClause[[]float64] {
-	return sequel.Column("slice", v.Slice, convertSlicefloat64ToValue)
+	return sequel.Column("slice", v.Slice, convertSliceFloat64ToValue)
 }
 func (v User) ColumnMap() sequel.ColumnConvertClause[map[string]float64] {
 	return sequel.Column("map", v.Map, convertMapstringfloat64ToValue)
 }
 func (v User) ColumnNested() sequel.ColumnConvertClause[*struct{ Deep struct{ Bool bool } }] {
-	return sequel.Column("nested", v.embed.Nested, convertPtrstructDeepStructBoolBoolToValue)
+	return sequel.Column("nested", v.embed.Nested, convertPtrStructDeepStructBoolBoolToValue)
 }
 func (v User) ColumnT() sequel.ColumnClause[time.Time] {
 	return sequel.PrimitiveColumn("t", v.embed.T)
@@ -202,7 +202,7 @@ func convertUserExtraInfoInlineStructToValue(val UserExtraInfoInlineStruct) any 
 func convertUintToValue(val uint) any {
 	return (int64)(val)
 }
-func convertSlicefloat64ToValue(val []float64) any {
+func convertSliceFloat64ToValue(val []float64) any {
 	return (sqltype.Float64Slice[float64])(val)
 }
 func convertReflectKindToValue(val reflect.Kind) any {
@@ -214,13 +214,13 @@ func convertReflectChanDirToValue(val reflect.ChanDir) any {
 	}
 	return (int64)(val)
 }
-func convertPtrstructDeepStructBoolBoolToValue(val *struct{ Deep struct{ Bool bool } }) any {
+func convertPtrStructDeepStructBoolBoolToValue(val *struct{ Deep struct{ Bool bool } }) any {
 	if val != nil {
 		return encoding.JSONValue(*val)
 	}
 	return nil
 }
-func convertPtrstringToValue(val *string) any {
+func convertPtrStringToValue(val *string) any {
 	if val != nil {
 		return *val
 	}

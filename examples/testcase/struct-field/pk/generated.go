@@ -83,7 +83,7 @@ func (v Car) ColumnColor() sequel.ColumnConvertClause[Color] {
 	return sequel.Column("color", v.Color, convertColorToValue)
 }
 func (v Car) ColumnYear() sequel.ColumnConvertClause[*int] {
-	return sequel.Column("year", v.Year, convertPtrintToValue)
+	return sequel.Column("year", v.Year, convertPtrIntToValue)
 }
 func (v Car) ColumnManucDate() sequel.ColumnClause[time.Time] {
 	return sequel.PrimitiveColumn("manuc_date", v.ManucDate)
@@ -211,7 +211,7 @@ func convertUintToValue(val uint) any {
 func convertUint8ToValue(val uint8) any {
 	return (int64)(val)
 }
-func convertPtrintToValue(val *int) any {
+func convertPtrIntToValue(val *int) any {
 	if val != nil {
 		return (int64)(*val)
 	}

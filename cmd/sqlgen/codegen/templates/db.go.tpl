@@ -56,7 +56,7 @@ func InsertOne[T sequel.ColumnValuer, Ptr interface {
 	if len(columns) == 0 {
 		query += " DEFAULT VALUES;"
 	} else {
-		query += " VALUES (" + sqlPlaceholders(len(args), 0) + ");"
+		query += " VALUES " + sqlPlaceholders(len(args), 0) + ";"
 	}
 	if identity != nil {
 		var id int64
@@ -113,7 +113,7 @@ func Insert[T sequel.ColumnValuer](ctx context.Context, db sequel.DB, data []T) 
 				if v, ok := any(data[start+i]).(sequel.Inserter); ok {
 					query += v.InsertPlaceholdersSQL(i)
 				} else {
-					query += "(" + sqlPlaceholders(n, len(args)) + ")"
+					query += sqlPlaceholders(n, len(args))
 				}
 				args = append(args, values...)
 			}
@@ -152,7 +152,7 @@ func mssqlUpsert(ctx context.Context, db sequel.DB, model sequel.KeyValuer, over
 	if len(columns) == 0 || len(columns) != len(args) || len(args) > 2100 {
 		return nil, fmt.Errorf("mssql: invalid upsert column count")
 	}
-	query := "MERGE INTO " + DbTable(model) + " WITH (HOLDLOCK) AS target USING (VALUES (" + sqlPlaceholders(len(args), 0) + ")) AS source (" + strings.Join(columns, ",") + ") ON "
+	query := "MERGE INTO " + DbTable(model) + " WITH (HOLDLOCK) AS target USING (VALUES " + sqlPlaceholders(len(args), 0) + ") AS source (" + strings.Join(columns, ",") + ") ON "
 	for i, key := range keys {
 		if i > 0 {
 			query += " AND "
@@ -238,9 +238,9 @@ func InsertOne[T sequel.ColumnValuer, Ptr interface {
 		stmt.WriteString(DbTable(model))
 		stmt.WriteString(" (")
 		stmt.WriteString(columnSQL)
-		stmt.WriteString(") VALUES (")
+		stmt.WriteString(") VALUES ")
 		stmt.WriteString(sqlPlaceholders(len(args), 0))
-		stmt.WriteString(") RETURNING ")
+		stmt.WriteString(" RETURNING ")
 		stmt.WriteString(columnSQL)
 		stmt.WriteString(";")
 		row := db.QueryRowContext(ctx, stmt.String(), args...)
@@ -276,10 +276,10 @@ func InsertOne[T sequel.ColumnValuer, Ptr interface {
 		stmt.WriteString(DbTable(model))
 		stmt.WriteString(" (")
 		writeJoin(stmt, TableColumns(model))
-		stmt.WriteString(") VALUES (")
+		stmt.WriteString(") VALUES ")
 		args := model.Values()
 		stmt.WriteString(sqlPlaceholders(len(args), 0))
-		stmt.WriteString(");")
+		stmt.WriteString(";")
 		result, err = db.ExecContext(ctx, stmt.String(), args...)
 		strpool.ReleaseString(stmt) // Cleanup
 		args = nil // Cleanup
@@ -340,14 +340,12 @@ func Insert[T sequel.ColumnValuer, Ptr sequel.PtrScanner[T]](ctx context.Context
 		stmt.WriteString(DbTable(model))
 		stmt.WriteString(" (")
 		writeJoin(stmt, columns)
-		stmt.WriteString(") VALUES (")
+		stmt.WriteString(") VALUES ")
 		stmt.WriteString(sqlPlaceholders(noOfCols, 0))
-		stmt.WriteString(")")
 		args = append(args, data[0].Values()...)
 		for i := 1; i < noOfData; i++ {
-			stmt.WriteString(",(")
+			stmt.WriteString(",")
 			stmt.WriteString(sqlPlaceholders(noOfCols, i*noOfCols))
-			stmt.WriteString(")")
 			args = append(args, data[i].Values()...)
 		}
 		stmt.WriteString(" RETURNING ")
@@ -395,7 +393,7 @@ func Insert[T sequel.ColumnValuer](ctx context.Context, db sequel.DB, data []T) 
 		columns = append(columns[:idx], columns[idx+1:]...)
 		noOfColumns := len(columns)
 		args := make([]any, 0, noOfColumns*noOfData)
-		placeholder := "(" + sqlPlaceholders(noOfColumns, 0) + ")"
+		placeholder := sqlPlaceholders(noOfColumns, 0)
 		stmt.WriteString("INSERT INTO ")
 		stmt.WriteString(DbTable(model))
 		stmt.WriteString(" ")
@@ -428,7 +426,7 @@ func Insert[T sequel.ColumnValuer](ctx context.Context, db sequel.DB, data []T) 
 	default:
 		noOfColumns := len(columns)
 		args := make([]any, 0, noOfColumns*noOfData)
-		placeholder := "(" + sqlPlaceholders(noOfColumns, 0) + ")"
+		placeholder := sqlPlaceholders(noOfColumns, 0)
 		stmt.WriteString("INSERT INTO ")
 		stmt.WriteString(DbTable(model))
 		stmt.WriteString(" ")
@@ -612,7 +610,7 @@ func Upsert[T sequel.KeyValuer, Ptr sequel.KeyValueScanner[T]](ctx context.Conte
 		case sequel.Inserter:
 			return v.InsertPlaceholdersSQL(row)
 		default:
-			return "(" + sqlPlaceholders(columns, row*columns) + ")"
+			return sqlPlaceholders(columns, row*columns)
 		}
 	}
 
@@ -759,9 +757,9 @@ func UpsertOne[T sequel.KeyValuer, Ptr sequel.KeyValueScanner[T]](ctx context.Co
 			stmt.WriteString(DbTable(model))
 			stmt.WriteString(" (")
 			writeJoin(stmt, columns)
-			stmt.WriteString(") VALUES (")
+			stmt.WriteString(") VALUES ")
 			stmt.WriteString(sqlPlaceholders(len(columns), 0))
-			stmt.WriteString(");")
+			stmt.WriteString(";")
 		} else {
 			omitDict := map[string]struct{}{pkName: {}}
 			for i := range omittedFields {
@@ -772,9 +770,9 @@ func UpsertOne[T sequel.KeyValuer, Ptr sequel.KeyValueScanner[T]](ctx context.Co
 			stmt.WriteString(DbTable(model))
 			stmt.WriteString(" (")
 			writeJoin(stmt, columns)
-			stmt.WriteString(") VALUES (")
+			stmt.WriteString(") VALUES ")
 			stmt.WriteString(sqlPlaceholders(noOfCols, 0))
-			stmt.WriteString(") ON DUPLICATE KEY UPDATE ")
+			stmt.WriteString(" ON DUPLICATE KEY UPDATE ")
 			first := true
 			for i := range columns {
 				if _, ok := omitDict[columns[i]]; ok {
@@ -825,9 +823,9 @@ func UpsertOne[T sequel.KeyValuer, Ptr sequel.KeyValueScanner[T]](ctx context.Co
 			stmt.WriteString(DbTable(model))
 			stmt.WriteString(" (")
 			writeJoin(stmt, columns)
-			stmt.WriteString(") VALUES (")
+			stmt.WriteString(") VALUES ")
 			stmt.WriteString(sqlPlaceholders(len(columns), 0))
-			stmt.WriteString(");")
+			stmt.WriteString(";")
 		} else {
 			omitDict := map[string]struct{}{pkName: {}}
 			for i := range omittedFields {
@@ -838,9 +836,9 @@ func UpsertOne[T sequel.KeyValuer, Ptr sequel.KeyValueScanner[T]](ctx context.Co
 			stmt.WriteString(DbTable(model))
 			stmt.WriteString(" (")
 			writeJoin(stmt, columns)
-			stmt.WriteString(") VALUES (")
+			stmt.WriteString(") VALUES ")
 			stmt.WriteString(sqlPlaceholders(noOfCols, 0))
-			stmt.WriteString(") ON DUPLICATE KEY UPDATE ")
+			stmt.WriteString(" ON DUPLICATE KEY UPDATE ")
 			first := true
 			for i := range columns {
 				if _, ok := omitDict[columns[i]]; ok {
@@ -871,9 +869,9 @@ func UpsertOne[T sequel.KeyValuer, Ptr sequel.KeyValueScanner[T]](ctx context.Co
 			stmt.WriteString(DbTable(model))
 			stmt.WriteString(" (")
 			writeJoin(stmt, columns)
-			stmt.WriteString(") VALUES (")
+			stmt.WriteString(") VALUES ")
 			stmt.WriteString(sqlPlaceholders(len(columns), 0))
-			stmt.WriteString(");")
+			stmt.WriteString(";")
 		} else {
 			dict := make(map[string]struct{}, len(names)+len(omittedFields))
 			for _, name := range names {
@@ -887,9 +885,9 @@ func UpsertOne[T sequel.KeyValuer, Ptr sequel.KeyValueScanner[T]](ctx context.Co
 			stmt.WriteString(DbTable(model))
 			stmt.WriteString(" (")
 			writeJoin(stmt, columns)
-			stmt.WriteString(") VALUES (")
+			stmt.WriteString(") VALUES ")
 			stmt.WriteString(sqlPlaceholders(noOfCols, 0))
-			stmt.WriteString(") ON DUPLICATE KEY UPDATE ")
+			stmt.WriteString(" ON DUPLICATE KEY UPDATE ")
 			first := true
 			for _, column := range columns {
 				if _, ok := dict[column]; ok {
@@ -934,7 +932,7 @@ func Upsert[T sequel.KeyValuer, Ptr sequel.KeyValueScanner[T]](ctx context.Conte
 		case sequel.Inserter:
 			return v.InsertPlaceholdersSQL(row)
 		default:
-			return "(" + sqlPlaceholders(columns, row*columns) + ")"
+			return sqlPlaceholders(columns, row*columns)
 		}
 	}
 
@@ -1086,9 +1084,9 @@ func FindByPK[T sequel.KeyScanner, Ptr sequel.KeyPtrScanner[T]](ctx context.Cont
 		{{ else -}}
 		stmt.WriteString(" WHERE (")
 		writeJoin(stmt, keyNames)
-		stmt.WriteString(") = (")
+		stmt.WriteString(") = ")
 		stmt.WriteString(sqlPlaceholders(len(keyNames), 0))
-		stmt.WriteString("){{ if ne driver "mssql" }} LIMIT 1{{ end }};")
+		stmt.WriteString("{{ if ne driver "mssql" }} LIMIT 1{{ end }};")
 		{{ end -}}
 		row := db.QueryRowContext(ctx, stmt.String(), keys...)
 		strpool.ReleaseString(stmt)
@@ -1106,9 +1104,9 @@ func FindByPK[T sequel.KeyScanner, Ptr sequel.KeyPtrScanner[T]](ctx context.Cont
 		{{ else -}}
 		stmt.WriteString(" WHERE (")
 		writeJoin(stmt, keyNames)
-		stmt.WriteString(") = (")
+		stmt.WriteString(") = ")
 		stmt.WriteString(sqlPlaceholders(len(keyNames), 0))
-		stmt.WriteString("){{ if ne driver "mssql" }} LIMIT 1{{ end }};")
+		stmt.WriteString("{{ if ne driver "mssql" }} LIMIT 1{{ end }};")
 		{{ end -}}
 		row := db.QueryRowContext(ctx, stmt.String(), keys...)
 		strpool.ReleaseString(stmt)
@@ -1168,7 +1166,7 @@ func UpdateByPK[T sequel.KeyValuer](ctx context.Context, db sequel.DB, model T) 
 		noOfColumn := len(columns)
 		args := make([]any, 0, noOfColumn+len(keys))
 		{{ if isStaticVar -}}
-		query := "UPDATE " + DbTable(model) + " SET " +strings.Join(columns, " = {{ quoteVar 1 }},")+" = {{ quoteVar 1 }} WHERE (" + strings.Join(keyNames, ",") + ") = (" + sqlPlaceholders(len(keyNames), 0)+");"
+		query := "UPDATE " + DbTable(model) + " SET " +strings.Join(columns, " = {{ quoteVar 1 }},")+" = {{ quoteVar 1 }} WHERE (" + strings.Join(keyNames, ",") + ") = " + sqlPlaceholders(len(keyNames), 0)+";"
 		return db.ExecContext(ctx, query, append(args, keys...)...)
 		{{ else -}}
 		stmt := strpool.AcquireString()
@@ -1191,9 +1189,9 @@ func UpdateByPK[T sequel.KeyValuer](ctx context.Context, db sequel.DB, model T) 
 		{{ else -}}
 		stmt.WriteString(" WHERE (")
 		writeJoin(stmt, keyNames)
-		stmt.WriteString(") = (")
+		stmt.WriteString(") = ")
 		stmt.WriteString(sqlPlaceholders(len(keyNames), noOfColumn))
-		stmt.WriteString(");")
+		stmt.WriteString(";")
 		{{ end -}}
 		args = append(args, values...)
 		return db.ExecContext(ctx, stmt.String(), append(args, keys...)...)
@@ -1233,9 +1231,9 @@ func DeleteByPK[T sequel.KeyValuer](ctx context.Context, db sequel.DB, model T) 
 		{{ else -}}
 		stmt.WriteString(" WHERE (")
 		writeJoin(stmt, keyNames)
-		stmt.WriteString(") = (")
+		stmt.WriteString(") = ")
 		stmt.WriteString(sqlPlaceholders(len(keyNames), 0))
-		stmt.WriteString(");")
+		stmt.WriteString(";")
 		{{ end -}}
 		result, err := db.ExecContext(ctx, stmt.String(), keys...)
 		strpool.ReleaseString(stmt)
@@ -1251,9 +1249,9 @@ func DeleteByPK[T sequel.KeyValuer](ctx context.Context, db sequel.DB, model T) 
 		{{ else -}}
 		stmt.WriteString(" WHERE (")
 		writeJoin(stmt, keyNames)
-		stmt.WriteString(") = (")
+		stmt.WriteString(") = ")
 		stmt.WriteString(sqlPlaceholders(len(keyNames), 0))
-		stmt.WriteString(");")
+		stmt.WriteString(";")
 		{{ end -}}
 		result, err := db.ExecContext(ctx, stmt.String(), keys...)
 		strpool.ReleaseString(stmt) // Clean up
@@ -1342,13 +1340,13 @@ func FindByPKWithLock[T sequel.KeyScanner, Ptr sequel.KeyPtrScanner[T]](ctx cont
 		stmt.WriteString(" WHERE (")
 		writeJoin(stmt, keyNames)
 		{{ if isStaticVar -}}
-		stmt.WriteString(") = (")
+		stmt.WriteString(") = ")
 		stmt.WriteString(sqlPlaceholders(len(keyNames), 0))
-		stmt.WriteString("){{ if ne driver "mssql" }} LIMIT 1{{ end }} ")
+		stmt.WriteString("{{ if ne driver "mssql" }} LIMIT 1{{ end }} ")
 		{{ else -}}
-		stmt.WriteString(") = (")
+		stmt.WriteString(") = ")
 		stmt.WriteString(sqlPlaceholders(len(keyNames), 0))
-		stmt.WriteString("){{ if ne driver "mssql" }} LIMIT 1{{ end }} ")
+		stmt.WriteString("{{ if ne driver "mssql" }} LIMIT 1{{ end }} ")
 		{{ end -}}
 		{{ end -}}
 		{{ if ne driver "mssql" -}}
@@ -2297,7 +2295,7 @@ func (s *SqlStmt) Vars(values []any) string {
 	{{ if not isStaticVar -}}
 	s.pos += noOfLen
 	{{ end -}}
-	return "(" + placeholders + ")"
+	return placeholders
 }
 
 func (s *SqlStmt) Write(p []byte) (int, error) {
@@ -2397,31 +2395,33 @@ func dbName(model any) string {
 	return ""
 }
 
-// sqlPlaceholders returns noOfArgs comma-separated placeholders after offset.
-// Lists covered by sqlPlaceholder reuse its storage without looping or allocating.
+// sqlPlaceholders returns noOfArgs comma-separated placeholders in parentheses after offset.
+// Empty input returns "()". Lists covered by sqlPlaceholder avoid looping.
 func sqlPlaceholders(noOfArgs, offset int) string {
 	if noOfArgs == 0 {
-		return ""
+		return "()"
 	}
 	{{ if isStaticVar -}}
 	if noOfArgs <= 100 {
-		return sqlPlaceholder[:noOfArgs*2-1]
+		return "(" + sqlPlaceholder[:noOfArgs*2-1] + ")"
 	}
-	return strings.Repeat(",{{ varRune }}", noOfArgs)[1:]
+	return "(" + strings.Repeat(",{{ varRune }}", noOfArgs)[1:] + ")"
 	{{ else -}}
 	if offset + noOfArgs <= 100 {
 		start := 0
 		if offset > 0 {
 			start = sqlPlaceholderEnd(offset) + 1
 		}
-		return sqlPlaceholder[start:sqlPlaceholderEnd(offset + noOfArgs)]
+		return "(" + sqlPlaceholder[start:sqlPlaceholderEnd(offset + noOfArgs)] + ")"
 	}
 	var buf strings.Builder
+	buf.WriteString("(")
 	buf.WriteString(wrapVar(offset + 1))
 	for i := 1; i < noOfArgs; i++ {
 		buf.WriteString(",")
 		buf.WriteString(wrapVar(offset + i + 1))
 	}
+	buf.WriteString(")")
 	return buf.String()
 	{{ end -}}
 }

@@ -113,7 +113,7 @@ func (v Primitive) ColumnStr() sequel.ColumnClause[string] {
 	return sequel.PrimitiveColumn("str", v.Str)
 }
 func (v Primitive) ColumnBytes() sequel.ColumnConvertClause[[]byte] {
-	return sequel.Column("bytes", v.Bytes, convertSlicebyteToValue)
+	return sequel.Column("bytes", v.Bytes, convertSliceByteToValue)
 }
 func (v Primitive) ColumnBool() sequel.ColumnClause[bool] {
 	return sequel.PrimitiveColumn("bool", v.Bool)
@@ -173,7 +173,7 @@ func convertUint32ToValue(val uint32) any {
 func convertUint16ToValue(val uint16) any {
 	return (int64)(val)
 }
-func convertSlicebyteToValue(val []byte) any {
+func convertSliceByteToValue(val []byte) any {
 	return val
 }
 func convertIntToValue(val int) any {

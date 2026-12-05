@@ -133,96 +133,96 @@ func (v Slice) ColumnID() sequel.ColumnConvertClause[uint64] {
 	return sequel.Column("id", v.ID, convertUint64ToValue)
 }
 func (v Slice) ColumnBoolList() sequel.ColumnConvertClause[[]bool] {
-	return sequel.Column("bool_list", v.BoolList, convertSliceboolToValue)
+	return sequel.Column("bool_list", v.BoolList, convertSliceBoolToValue)
 }
 func (v Slice) ColumnStrList() sequel.ColumnConvertClause[[]string] {
-	return sequel.Column("str_list", v.StrList, convertSlicestringToValue)
+	return sequel.Column("str_list", v.StrList, convertSliceStringToValue)
 }
 func (v Slice) ColumnCustomStrList() sequel.ColumnConvertClause[[]customStr] {
-	return sequel.Column("custom_str_list", v.CustomStrList, convertSlicecustomStrToValue)
+	return sequel.Column("custom_str_list", v.CustomStrList, convertSliceCustomStrToValue)
 }
 func (v Slice) ColumnIntList() sequel.ColumnConvertClause[[]int] {
-	return sequel.Column("int_list", v.IntList, convertSliceintToValue)
+	return sequel.Column("int_list", v.IntList, convertSliceIntToValue)
 }
 func (v Slice) ColumnInt8List() sequel.ColumnConvertClause[[]int8] {
-	return sequel.Column("int_8_list", v.Int8List, convertSliceint8ToValue)
+	return sequel.Column("int_8_list", v.Int8List, convertSliceInt8ToValue)
 }
 func (v Slice) ColumnInt16List() sequel.ColumnConvertClause[[]int16] {
-	return sequel.Column("int_16_list", v.Int16List, convertSliceint16ToValue)
+	return sequel.Column("int_16_list", v.Int16List, convertSliceInt16ToValue)
 }
 func (v Slice) ColumnInt32List() sequel.ColumnConvertClause[[]int32] {
-	return sequel.Column("int_32_list", v.Int32List, convertSliceint32ToValue)
+	return sequel.Column("int_32_list", v.Int32List, convertSliceInt32ToValue)
 }
 func (v Slice) ColumnInt64List() sequel.ColumnConvertClause[[]int64] {
-	return sequel.Column("int_64_list", v.Int64List, convertSliceint64ToValue)
+	return sequel.Column("int_64_list", v.Int64List, convertSliceInt64ToValue)
 }
 func (v Slice) ColumnUintList() sequel.ColumnConvertClause[[]uint] {
-	return sequel.Column("uint_list", v.UintList, convertSliceuintToValue)
+	return sequel.Column("uint_list", v.UintList, convertSliceUintToValue)
 }
 func (v Slice) ColumnUint8List() sequel.ColumnConvertClause[[]uint8] {
-	return sequel.Column("uint_8_list", v.Uint8List, convertSliceuint8ToValue)
+	return sequel.Column("uint_8_list", v.Uint8List, convertSliceUint8ToValue)
 }
 func (v Slice) ColumnUint16List() sequel.ColumnConvertClause[[]uint16] {
-	return sequel.Column("uint_16_list", v.Uint16List, convertSliceuint16ToValue)
+	return sequel.Column("uint_16_list", v.Uint16List, convertSliceUint16ToValue)
 }
 func (v Slice) ColumnUint32List() sequel.ColumnConvertClause[[]uint32] {
-	return sequel.Column("uint_32_list", v.Uint32List, convertSliceuint32ToValue)
+	return sequel.Column("uint_32_list", v.Uint32List, convertSliceUint32ToValue)
 }
 func (v Slice) ColumnUint64List() sequel.ColumnConvertClause[[]uint64] {
-	return sequel.Column("uint_64_list", v.Uint64List, convertSliceuint64ToValue)
+	return sequel.Column("uint_64_list", v.Uint64List, convertSliceUint64ToValue)
 }
 func (v Slice) ColumnF32List() sequel.ColumnConvertClause[[]float32] {
-	return sequel.Column("f_32_list", v.F32List, convertSlicefloat32ToValue)
+	return sequel.Column("f_32_list", v.F32List, convertSliceFloat32ToValue)
 }
 func (v Slice) ColumnF64List() sequel.ColumnConvertClause[[]float64] {
-	return sequel.Column("f_64_list", v.F64List, convertSlicefloat64ToValue)
+	return sequel.Column("f_64_list", v.F64List, convertSliceFloat64ToValue)
 }
 
 func convertUint64ToValue(val uint64) any {
 	return val
 }
-func convertSliceuintToValue(val []uint) any {
+func convertSliceUintToValue(val []uint) any {
 	return (sqltype.UintSlice[uint])(val)
 }
-func convertSliceuint8ToValue(val []uint8) any {
+func convertSliceUint8ToValue(val []uint8) any {
 	return (sqltype.Uint8Slice[uint8])(val)
 }
-func convertSliceuint64ToValue(val []uint64) any {
+func convertSliceUint64ToValue(val []uint64) any {
 	return (sqltype.Uint64Slice[uint64])(val)
 }
-func convertSliceuint32ToValue(val []uint32) any {
+func convertSliceUint32ToValue(val []uint32) any {
 	return (sqltype.Uint32Slice[uint32])(val)
 }
-func convertSliceuint16ToValue(val []uint16) any {
+func convertSliceUint16ToValue(val []uint16) any {
 	return (sqltype.Uint16Slice[uint16])(val)
 }
-func convertSlicestringToValue(val []string) any {
+func convertSliceStringToValue(val []string) any {
 	return (sqltype.StringSlice[string])(val)
 }
-func convertSliceintToValue(val []int) any {
+func convertSliceIntToValue(val []int) any {
 	return (sqltype.IntSlice[int])(val)
 }
-func convertSliceint8ToValue(val []int8) any {
+func convertSliceInt8ToValue(val []int8) any {
 	return (sqltype.Int8Slice[int8])(val)
 }
-func convertSliceint64ToValue(val []int64) any {
+func convertSliceInt64ToValue(val []int64) any {
 	return (sqltype.Int64Slice[int64])(val)
 }
-func convertSliceint32ToValue(val []int32) any {
+func convertSliceInt32ToValue(val []int32) any {
 	return (sqltype.Int32Slice[int32])(val)
 }
-func convertSliceint16ToValue(val []int16) any {
+func convertSliceInt16ToValue(val []int16) any {
 	return (sqltype.Int16Slice[int16])(val)
 }
-func convertSlicefloat64ToValue(val []float64) any {
+func convertSliceFloat64ToValue(val []float64) any {
 	return (sqltype.Float64Slice[float64])(val)
 }
-func convertSlicefloat32ToValue(val []float32) any {
+func convertSliceFloat32ToValue(val []float32) any {
 	return (sqltype.Float32Slice[float32])(val)
 }
-func convertSlicecustomStrToValue(val []customStr) any {
+func convertSliceCustomStrToValue(val []customStr) any {
 	return (sqltype.StringSlice[customStr])(val)
 }
-func convertSliceboolToValue(val []bool) any {
+func convertSliceBoolToValue(val []bool) any {
 	return (sqltype.BoolSlice[bool])(val)
 }

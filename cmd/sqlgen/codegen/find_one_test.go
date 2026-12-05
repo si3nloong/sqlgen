@@ -21,6 +21,14 @@ func (d customFindDialect) BuildSelectOneStmt(q dialect.SelectOneQuery) (string,
 	return "SELECT " + strings.Join(q.Projections, ",") + " FROM " + q.Table + " WHERE " + strings.Join(predicates, " AND ") + " FETCH FIRST 1 ROW ONLY;", nil
 }
 
+func (d customFindDialect) BuildUpdateOneStmt(q dialect.UpdateOneQuery) (string, error) {
+	predicates := make([]string, len(q.KeyColumns))
+	for i, column := range q.KeyColumns {
+		predicates[i] = column + " = " + d.QuoteVar(len(q.Assignments)+i+1)
+	}
+	return "UPDATE " + q.Table + " SET " + strings.Join(q.Assignments, ",") + " WHERE " + strings.Join(predicates, " AND ") + " /* custom update */;", nil
+}
+
 func TestCustomDialectFindOneGeneration(t *testing.T) {
 	base, ok := dialect.GetDialect("mysql")
 	if !ok {
@@ -39,7 +47,8 @@ func TestCustomDialectFindOneGeneration(t *testing.T) {
 		}
 	}
 	write("go.mod", "module customfindtest\n\ngo 1.27\nrequire github.com/si3nloong/sqlgen v0.0.0\nreplace github.com/si3nloong/sqlgen => "+strconv.Quote(root)+"\n")
-	write("model.go", "package models\ntype Item struct { ID int64 `sql:\",pk,auto_increment\"` }\ntype Pair struct { A int `sql:\",pk\"`; B string `sql:\",pk\"` }\nfunc (p Pair) TableName() string { return p.B }\n")
+	write("model.go", "package models\ntype Item struct { ID int64 `sql:\",pk,auto_increment\"` }\ntype Pair struct { A int `sql:\",pk\"`; B string `sql:\",pk\"` }\nfunc (p Pair) TableName() string { return p.B }\n"+"type UpdateItem struct { ID int64 `sql:\",pk,auto_increment\"`; Value int }\ntype UpdatePair struct { A int `sql:\",pk\"`; B string `sql:\",pk\"`; Value int }\nfunc (p UpdatePair) TableName() string { return p.B }\n")
+
 	cfg := DefaultConfig()
 	cfg.Driver = "custom_find_one"
 	cfg.Source = []string{filepath.Join(dir, "model.go")}
@@ -64,6 +73,19 @@ func TestQueries(t *testing.T) {
  if q != "SELECT `+"`a`,`b` FROM tenant_43 WHERE `a` = ? AND `b`"+` = ? FETCH FIRST 1 ROW ONLY;" { t.Fatal(q) }
 }
 `)
+	write("update_test.go", "package models\nimport (\"testing\"; \"reflect\")\n"+`
+func TestUpdates(t *testing.T) {
+ q, args := (UpdateItem{ID:42, Value:9}).UpdateOneByPKStmt()
+ if q != "UPDATE `+"`update_item` SET `value` = ? WHERE `id`"+` = ? /* custom update */;" || !reflect.DeepEqual(args, []any{int64(9),int64(42)}) { t.Fatal(q,args) }
+ p := UpdatePair{A:7, B:"tenant_42", Value:9}
+ q, args = p.UpdateOneByPKStmt()
+ if q != "UPDATE tenant_42 SET `+"`value` = ? WHERE `a` = ? AND `b`"+` = ? /* custom update */;" || !reflect.DeepEqual(args, []any{int64(9),int64(7),"tenant_42"}) { t.Fatal(q,args) }
+ p.B = "tenant_43"
+ q, _ = p.UpdateOneByPKStmt()
+ if q != "UPDATE tenant_43 SET `+"`value` = ? WHERE `a` = ? AND `b`"+` = ? /* custom update */;" { t.Fatal(q) }
+}
+`)
+
 	cmd := exec.Command("go", "test", "-mod=mod", "./...")
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GOWORK=off")

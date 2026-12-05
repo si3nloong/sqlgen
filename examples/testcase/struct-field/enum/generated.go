@@ -117,7 +117,7 @@ func (v Custom) ColumnPtrInt() sequel.ColumnConvertClause[*Enum] {
 	return sequel.Column("ptr_int_enum", v.PtrInt, convertPtrEnumToValue)
 }
 func (v Custom) ColumnPtrStr() sequel.ColumnConvertClause[*longText] {
-	return sequel.Column("ptr_str_enum", v.PtrStr, convertPtrlongTextToValue)
+	return sequel.Column("ptr_str_enum", v.PtrStr, convertPtrLongTextToValue)
 }
 func (v Custom) ColumnUint16() sequel.ColumnConvertClause[uint16Enum] {
 	return sequel.Column("uint_16", v.Uint16, convertUint16EnumToValue)
@@ -132,7 +132,7 @@ func convertUint16ToValue(val uint16) any {
 func convertUint16EnumToValue(val uint16Enum) any {
 	return (int64)(val)
 }
-func convertPtrlongTextToValue(val *longText) any {
+func convertPtrLongTextToValue(val *longText) any {
 	if val != nil {
 		return (string)(*val)
 	}

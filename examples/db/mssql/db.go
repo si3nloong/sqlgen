@@ -65,7 +65,7 @@ func InsertOne[T sequel.ColumnValuer, Ptr interface {
 	if len(columns) == 0 {
 		query += " DEFAULT VALUES;"
 	} else {
-		query += " VALUES (" + sqlPlaceholders(len(args), 0) + ");"
+		query += " VALUES " + sqlPlaceholders(len(args), 0) + ";"
 	}
 	if identity != nil {
 		var id int64
@@ -122,7 +122,7 @@ func Insert[T sequel.ColumnValuer](ctx context.Context, db sequel.DB, data []T) 
 				if v, ok := any(data[start+i]).(sequel.Inserter); ok {
 					query += v.InsertPlaceholdersSQL(i)
 				} else {
-					query += "(" + sqlPlaceholders(n, len(args)) + ")"
+					query += sqlPlaceholders(n, len(args))
 				}
 				args = append(args, values...)
 			}
@@ -161,7 +161,7 @@ func mssqlUpsert(ctx context.Context, db sequel.DB, model sequel.KeyValuer, over
 	if len(columns) == 0 || len(columns) != len(args) || len(args) > 2100 {
 		return nil, fmt.Errorf("mssql: invalid upsert column count")
 	}
-	query := "MERGE INTO " + DbTable(model) + " WITH (HOLDLOCK) AS target USING (VALUES (" + sqlPlaceholders(len(args), 0) + ")) AS source (" + strings.Join(columns, ",") + ") ON "
+	query := "MERGE INTO " + DbTable(model) + " WITH (HOLDLOCK) AS target USING (VALUES " + sqlPlaceholders(len(args), 0) + ") AS source (" + strings.Join(columns, ",") + ") ON "
 	for i, key := range keys {
 		if i > 0 {
 			query += " AND "
@@ -1054,7 +1054,7 @@ func (s *SqlStmt) Vars(values []any) string {
 	s.args = append(s.args, values...)
 	placeholders := sqlPlaceholders(noOfLen, s.pos)
 	s.pos += noOfLen
-	return "(" + placeholders + ")"
+	return placeholders
 }
 
 func (s *SqlStmt) Write(p []byte) (int, error) {
@@ -1140,25 +1140,27 @@ func dbName(model any) string {
 	return ""
 }
 
-// sqlPlaceholders returns noOfArgs comma-separated placeholders after offset.
-// Lists covered by sqlPlaceholder reuse its storage without looping or allocating.
+// sqlPlaceholders returns noOfArgs comma-separated placeholders in parentheses after offset.
+// Empty input returns "()". Lists covered by sqlPlaceholder avoid looping.
 func sqlPlaceholders(noOfArgs, offset int) string {
 	if noOfArgs == 0 {
-		return ""
+		return "()"
 	}
 	if offset+noOfArgs <= 100 {
 		start := 0
 		if offset > 0 {
 			start = sqlPlaceholderEnd(offset) + 1
 		}
-		return sqlPlaceholder[start:sqlPlaceholderEnd(offset+noOfArgs)]
+		return "(" + sqlPlaceholder[start:sqlPlaceholderEnd(offset+noOfArgs)] + ")"
 	}
 	var buf strings.Builder
+	buf.WriteString("(")
 	buf.WriteString(wrapVar(offset + 1))
 	for i := 1; i < noOfArgs; i++ {
 		buf.WriteString(",")
 		buf.WriteString(wrapVar(offset + i + 1))
 	}
+	buf.WriteString(")")
 	return buf.String()
 }
 

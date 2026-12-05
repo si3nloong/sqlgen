@@ -105,13 +105,13 @@ func (v AutoPkLocation) ColumnGeoPoint() sequel.ColumnConvertClause[orb.Point] {
 	return sequel.Column("geo_point", v.GeoPoint, convertOrbPointToValue)
 }
 func (v AutoPkLocation) ColumnPtrGeoPoint() sequel.ColumnConvertClause[*orb.Point] {
-	return sequel.Column("ptr_geo_point", v.PtrGeoPoint, convertPtrorbPointToValue)
+	return sequel.Column("ptr_geo_point", v.PtrGeoPoint, convertPtrOrbPointToValue)
 }
 func (v AutoPkLocation) ColumnPtrUUID() sequel.ColumnConvertClause[*uuid.UUID] {
-	return sequel.Column("ptr_uuid", v.PtrUUID, convertPtruuidUuidToValue)
+	return sequel.Column("ptr_uuid", v.PtrUUID, convertPtrUuidUuidToValue)
 }
 func (v AutoPkLocation) ColumnPtrDate() sequel.ColumnConvertClause[*civil.Date] {
-	return sequel.Column("ptr_date", v.PtrDate, convertPtrcivilDateToValue)
+	return sequel.Column("ptr_date", v.PtrDate, convertPtrCivilDateToValue)
 }
 
 func (Location) TableName() string {
@@ -178,19 +178,19 @@ func (v Location) ColumnUUID() sequel.ColumnClause[uuid.UUID] {
 func convertUint64ToValue(val uint64) any {
 	return val
 }
-func convertPtruuidUuidToValue(val *uuid.UUID) any {
+func convertPtrUuidUuidToValue(val *uuid.UUID) any {
 	if val != nil {
 		return *val
 	}
 	return nil
 }
-func convertPtrorbPointToValue(val *orb.Point) any {
+func convertPtrOrbPointToValue(val *orb.Point) any {
 	if val != nil {
 		return ewkb.Value(*val, 4326)
 	}
 	return nil
 }
-func convertPtrcivilDateToValue(val *civil.Date) any {
+func convertPtrCivilDateToValue(val *civil.Date) any {
 	if val != nil {
 		return *val
 	}

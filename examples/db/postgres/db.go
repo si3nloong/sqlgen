@@ -55,9 +55,9 @@ func InsertOne[T sequel.ColumnValuer, Ptr interface {
 		stmt.WriteString(DbTable(model))
 		stmt.WriteString(" (")
 		stmt.WriteString(columnSQL)
-		stmt.WriteString(") VALUES (")
+		stmt.WriteString(") VALUES ")
 		stmt.WriteString(sqlPlaceholders(len(args), 0))
-		stmt.WriteString(") RETURNING ")
+		stmt.WriteString(" RETURNING ")
 		stmt.WriteString(columnSQL)
 		stmt.WriteString(";")
 		row := db.QueryRowContext(ctx, stmt.String(), args...)
@@ -110,14 +110,12 @@ func Insert[T sequel.ColumnValuer, Ptr sequel.PtrScanner[T]](ctx context.Context
 		stmt.WriteString(DbTable(model))
 		stmt.WriteString(" (")
 		writeJoin(stmt, columns)
-		stmt.WriteString(") VALUES (")
+		stmt.WriteString(") VALUES ")
 		stmt.WriteString(sqlPlaceholders(noOfCols, 0))
-		stmt.WriteString(")")
 		args = append(args, data[0].Values()...)
 		for i := 1; i < noOfData; i++ {
-			stmt.WriteString(",(")
+			stmt.WriteString(",")
 			stmt.WriteString(sqlPlaceholders(noOfCols, i*noOfCols))
-			stmt.WriteString(")")
 			args = append(args, data[i].Values()...)
 		}
 		stmt.WriteString(" RETURNING ")
@@ -299,7 +297,7 @@ func Upsert[T sequel.KeyValuer, Ptr sequel.KeyValueScanner[T]](ctx context.Conte
 		case sequel.Inserter:
 			return v.InsertPlaceholdersSQL(row)
 		default:
-			return "(" + sqlPlaceholders(columns, row*columns) + ")"
+			return sqlPlaceholders(columns, row*columns)
 		}
 	}
 
@@ -462,9 +460,9 @@ func FindByPK[T sequel.KeyScanner, Ptr sequel.KeyPtrScanner[T]](ctx context.Cont
 		stmt.WriteString(DbTable(model))
 		stmt.WriteString(" WHERE (")
 		writeJoin(stmt, keyNames)
-		stmt.WriteString(") = (")
+		stmt.WriteString(") = ")
 		stmt.WriteString(sqlPlaceholders(len(keyNames), 0))
-		stmt.WriteString(") LIMIT 1;")
+		stmt.WriteString(" LIMIT 1;")
 		row := db.QueryRowContext(ctx, stmt.String(), keys...)
 		strpool.ReleaseString(stmt)
 		return row.Scan(model.Addrs()...)
@@ -532,9 +530,9 @@ func UpdateByPK[T sequel.KeyValuer](ctx context.Context, db sequel.DB, model T) 
 		}
 		stmt.WriteString(" WHERE (")
 		writeJoin(stmt, keyNames)
-		stmt.WriteString(") = (")
+		stmt.WriteString(") = ")
 		stmt.WriteString(sqlPlaceholders(len(keyNames), noOfColumn))
-		stmt.WriteString(");")
+		stmt.WriteString(";")
 		args = append(args, values...)
 		return db.ExecContext(ctx, stmt.String(), append(args, keys...)...)
 	default:
@@ -566,9 +564,9 @@ func DeleteByPK[T sequel.KeyValuer](ctx context.Context, db sequel.DB, model T) 
 		stmt.WriteString(DbTable(model))
 		stmt.WriteString(" WHERE (")
 		writeJoin(stmt, keyNames)
-		stmt.WriteString(") = (")
+		stmt.WriteString(") = ")
 		stmt.WriteString(sqlPlaceholders(len(keyNames), 0))
-		stmt.WriteString(");")
+		stmt.WriteString(";")
 		result, err := db.ExecContext(ctx, stmt.String(), keys...)
 		strpool.ReleaseString(stmt) // Clean up
 		keys = nil                  // Clean up
@@ -627,9 +625,9 @@ func FindByPKWithLock[T sequel.KeyScanner, Ptr sequel.KeyPtrScanner[T]](ctx cont
 		stmt.WriteString(DbTable(model))
 		stmt.WriteString(" WHERE (")
 		writeJoin(stmt, keyNames)
-		stmt.WriteString(") = (")
+		stmt.WriteString(") = ")
 		stmt.WriteString(sqlPlaceholders(len(keyNames), 0))
-		stmt.WriteString(") LIMIT 1 ")
+		stmt.WriteString(" LIMIT 1 ")
 		stmt.WriteString(locker.SQLLock())
 		stmt.WriteString(";")
 		row := tx.QueryRowContext(ctx, stmt.String(), keys...)
@@ -1515,7 +1513,7 @@ func (s *SqlStmt) Vars(values []any) string {
 	s.args = append(s.args, values...)
 	placeholders := sqlPlaceholders(noOfLen, s.pos)
 	s.pos += noOfLen
-	return "(" + placeholders + ")"
+	return placeholders
 }
 
 func (s *SqlStmt) Write(p []byte) (int, error) {
@@ -1601,25 +1599,27 @@ func dbName(model any) string {
 	return ""
 }
 
-// sqlPlaceholders returns noOfArgs comma-separated placeholders after offset.
-// Lists covered by sqlPlaceholder reuse its storage without looping or allocating.
+// sqlPlaceholders returns noOfArgs comma-separated placeholders in parentheses after offset.
+// Empty input returns "()". Lists covered by sqlPlaceholder avoid looping.
 func sqlPlaceholders(noOfArgs, offset int) string {
 	if noOfArgs == 0 {
-		return ""
+		return "()"
 	}
 	if offset+noOfArgs <= 100 {
 		start := 0
 		if offset > 0 {
 			start = sqlPlaceholderEnd(offset) + 1
 		}
-		return sqlPlaceholder[start:sqlPlaceholderEnd(offset+noOfArgs)]
+		return "(" + sqlPlaceholder[start:sqlPlaceholderEnd(offset+noOfArgs)] + ")"
 	}
 	var buf strings.Builder
+	buf.WriteString("(")
 	buf.WriteString(wrapVar(offset + 1))
 	for i := 1; i < noOfArgs; i++ {
 		buf.WriteString(",")
 		buf.WriteString(wrapVar(offset + i + 1))
 	}
+	buf.WriteString(")")
 	return buf.String()
 }
 

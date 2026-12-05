@@ -127,8 +127,8 @@ func mustNoError[T any](_ T, err error) {
 }
 
 func normalize(v string) string {
-	v = strings.Replace(v, "*", "Ptr", -1)
-	v = strings.Replace(v, "[]", "Slice", -1)
+	v = strings.Replace(v, "*", "Ptr_", -1)
+	v = strings.Replace(v, "[]", "Slice_", -1)
 	reg := regexp.MustCompile(`[^a-zA-Z0-9]+`)
 	return strfmt.ToPascalCase(reg.ReplaceAllString(strfmt.ToPascalCase(v), ""))
 }

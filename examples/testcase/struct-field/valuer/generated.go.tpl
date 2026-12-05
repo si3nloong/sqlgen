@@ -60,13 +60,13 @@ func (v B) ColumnValue() sequel.ColumnClause[anyType] {
 	return sequel.ValueColumn("value", v.Value)
 }
 func (v B) ColumnPtrValue() sequel.ColumnConvertClause[*anyType] {
-	return sequel.Column("ptr_value", v.PtrValue, convertPtranyTypeToValue)
+	return sequel.Column("ptr_value", v.PtrValue, convertPtrAnyTypeToValue)
 }
 func (v B) ColumnN() sequel.ColumnClause[string] {
 	return sequel.PrimitiveColumn("n", v.N)
 }
 
-func convertPtranyTypeToValue(val *anyType) any {
+func convertPtrAnyTypeToValue(val *anyType) any {
 	if val != nil {
 		return *val
 	}
