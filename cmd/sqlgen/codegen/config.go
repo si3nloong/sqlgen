@@ -9,6 +9,7 @@ import (
 	"github.com/si3nloong/sqlgen/cmd/sqlgen/internal/fileutil"
 	"github.com/si3nloong/sqlgen/cmd/sqlgen/internal/strfmt"
 
+	_ "github.com/si3nloong/sqlgen/cmd/sqlgen/codegen/dialect/mssql"
 	_ "github.com/si3nloong/sqlgen/cmd/sqlgen/codegen/dialect/mysql"
 	_ "github.com/si3nloong/sqlgen/cmd/sqlgen/codegen/dialect/postgres"
 	_ "github.com/si3nloong/sqlgen/cmd/sqlgen/codegen/dialect/sqlite"
@@ -17,10 +18,10 @@ import (
 type SqlDriver string
 
 const (
-	MySQL       SqlDriver = "mysql"
-	Postgres    SqlDriver = "postgres"
-	Sqlite      SqlDriver = "sqlite"
-	MSSqlServer SqlDriver = "mssql"
+	MySQL    SqlDriver = "mysql"
+	Postgres SqlDriver = "postgres"
+	Sqlite   SqlDriver = "sqlite"
+	MsSQL    SqlDriver = "mssql"
 )
 
 type naming string
@@ -40,8 +41,9 @@ const (
 var cfgFilenames = []string{DefaultConfigFile, ".sqlgen.yml", ".sqlgen.yaml", "sqlgen.yaml"}
 
 type Config struct {
-	Source []string  `yaml:"src"`
-	Driver SqlDriver `yaml:"driver"`
+	Version string    `yaml:"version"`
+	Source  []string  `yaml:"src"`
+	Driver  SqlDriver `yaml:"driver"`
 	// The possibly values of naming convention are
 	// 	SnakeCase
 	//	PascalCase
@@ -103,12 +105,12 @@ type DatabaseOperatorConfig struct {
 }
 
 func (c *Config) Init() {
-	strict := true
+	c.Version = "v1"
 	c.Source = []string{"./**/*"}
 	c.NamingConvention = SnakeCase
 	c.Tag = DefaultStructTag
 	c.Driver = MySQL
-	c.Strict = &strict
+	c.Strict = new(true)
 	c.Exec.Filename = DefaultGeneratedFile
 	c.Getter.Prefix = "Column"
 	c.Database = new(DatabaseConfig)

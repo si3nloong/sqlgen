@@ -24,7 +24,9 @@
 | `mysql`    |   ✅    |
 | `postgres` |   ✅    |
 | `sqlite`   |   ✅    |
-| `mssql`    |   ❌    |
+| `mssql`    |   ✅    |
+
+For SQL Server configuration and connection details, see [MSSQL](./docs/MSSQL.md).
 
 ## Quick start
 

@@ -4,6 +4,7 @@ import (
 	"database/sql/driver"
 	"fmt"
 	"strconv"
+	"strings"
 	"unsafe"
 )
 
@@ -36,11 +37,11 @@ func (a Float32Slice[T]) Value() (driver.Value, error) {
 
 // Scan implements the sql.Scanner interface.
 func (a *Float32Slice[T]) Scan(src interface{}) error {
-	switch src := src.(type) {
+	switch v := src.(type) {
 	case []byte:
-		return a.scanBytes(src)
+		return a.scanBytes(v)
 	case string:
-		return a.scanBytes([]byte(src))
+		return a.scanBytes([]byte(v))
 	case nil:
 		*a = nil
 		return nil
@@ -58,7 +59,7 @@ func (a *Float32Slice[T]) scanBytes(src []byte) error {
 	} else {
 		b := make(Float32Slice[T], len(elems))
 		for i, v := range elems {
-			f, err := strconv.ParseFloat(unsafe.String(unsafe.SliceData(v), len(v)), 32)
+			f, err := strconv.ParseFloat(strings.TrimSpace(unsafe.String(unsafe.SliceData(v), len(v))), 32)
 			if err != nil {
 				return fmt.Errorf("sqltype: parsing array element index %d: %v", i, err)
 			}
@@ -98,16 +99,15 @@ func (a Float64Slice[T]) Value() (driver.Value, error) {
 
 // Scan implements the sql.Scanner interface.
 func (a *Float64Slice[T]) Scan(src interface{}) error {
-	switch src := src.(type) {
+	switch v := src.(type) {
 	case []byte:
-		return a.scanBytes(src)
+		return a.scanBytes(v)
 	case string:
-		return a.scanBytes([]byte(src))
+		return a.scanBytes([]byte(v))
 	case nil:
 		*a = nil
 		return nil
 	}
-
 	return fmt.Errorf("sqltype: cannot convert %T to Float64Slice", src)
 }
 
@@ -121,7 +121,7 @@ func (a *Float64Slice[T]) scanBytes(src []byte) error {
 	} else {
 		b := make(Float64Slice[T], len(elems))
 		for i, v := range elems {
-			f, err := strconv.ParseFloat(unsafe.String(unsafe.SliceData(v), len(v)), 64)
+			f, err := strconv.ParseFloat(strings.TrimSpace(unsafe.String(unsafe.SliceData(v), len(v))), 64)
 			if err != nil {
 				return fmt.Errorf("sqltype: parsing array element index %d: %v", i, err)
 			}

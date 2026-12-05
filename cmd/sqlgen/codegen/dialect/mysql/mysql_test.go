@@ -20,6 +20,9 @@ func TestMysqlDriver(t *testing.T) {
 	t.Run("Wrap", func(t *testing.T) {
 		require.Equal(t, "`abc`", driver.QuoteIdentifier("abc"))
 		require.Equal(t, "`abc_def`", driver.QuoteIdentifier("abc_def"))
+		require.Equal(t, "`a``b`", driver.QuoteIdentifier("a`b"))
+		require.Equal(t, "`a````b`", driver.QuoteIdentifier("a``b"))
+		require.Equal(t, "```abc```", driver.QuoteIdentifier("`abc`"))
 	})
 
 	t.Run("QuoteRune", func(t *testing.T) {
