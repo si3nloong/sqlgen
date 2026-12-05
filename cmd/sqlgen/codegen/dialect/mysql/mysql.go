@@ -57,7 +57,7 @@ func (mysqlDriver) QuoteVar(_ int) string {
 }
 
 func (mysqlDriver) QuoteIdentifier(v string) string {
-	return "`" + v + "`"
+	return "`" + strings.ReplaceAll(v, "`", "``") + "`"
 }
 
 func (mysqlDriver) QuoteRune() rune {
