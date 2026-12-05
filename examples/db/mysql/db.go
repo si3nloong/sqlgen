@@ -362,7 +362,7 @@ func Upsert[T sequel.KeyValuer, Ptr sequel.KeyValueScanner[T]](ctx context.Conte
 		args = append(args, values...)
 		for i := 1; i < noOfData; i++ {
 			stmt.WriteString(placeholder)
-			values := data[i].Values()
+			values = data[i].Values()
 			values = append(values[:idx], values[idx+1:]...)
 			args = append(args, values...)
 		}
@@ -1606,6 +1606,7 @@ func strf(v any) string {
 		val, _ := vi.Value()
 		return strf(val)
 	default:
+		// We will use reflection on worst case
 		vt := reflect.ValueOf(v)
 		switch vt.Kind() {
 		case reflect.String:
@@ -1619,7 +1620,7 @@ func strf(v any) string {
 		case reflect.Float32, reflect.Float64:
 			return strconv.FormatFloat(vt.Float(), 'f', 10, 64)
 		default:
-			panic("unreachable")
+			return fmt.Sprintf("%v", val)
 		}
 	}
 }

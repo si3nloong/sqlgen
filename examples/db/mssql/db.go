@@ -1201,6 +1201,7 @@ func strf(v any) string {
 		val, _ := vi.Value()
 		return strf(val)
 	default:
+		// We will use reflection on worst case
 		vt := reflect.ValueOf(v)
 		switch vt.Kind() {
 		case reflect.String:
@@ -1214,7 +1215,7 @@ func strf(v any) string {
 		case reflect.Float32, reflect.Float64:
 			return strconv.FormatFloat(vt.Float(), 'f', 10, 64)
 		default:
-			panic("unreachable")
+			return fmt.Sprintf("%v", val)
 		}
 	}
 }
