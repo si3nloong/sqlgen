@@ -14,7 +14,10 @@ type (
 	ConvertFunc[T any] func(T) any
 	QueryFunc          func(placeholder string) string
 	WhereClause        func(StmtWriter)
-	SetClause          func(StmtWriter)
+	// JoinClause writes a JOIN, including its leading space, using the shared
+	// statement writer. SQL validity is checked by the database.
+	JoinClause func(StmtWriter)
+	SetClause  func(StmtWriter)
 )
 
 type DB interface {
@@ -33,10 +36,6 @@ type Tabler interface {
 
 type Columner interface {
 	Columns() []string
-}
-
-type InsertColumner interface {
-	InsertColumns() []string
 }
 
 type SQLColumner interface {
@@ -65,14 +64,18 @@ type PrimaryKeyer interface {
 	PK() (string, int, any)
 }
 
-type CompositeKeyer interface {
-	Keyer
-	CompositeKey() ([]string, []int, []any)
-}
-
 type AutoIncrKeyer interface {
 	PrimaryKeyer
 	IsAutoIncr()
+}
+
+type AutoIncrKeyScanner interface {
+	ScanAutoIncr(int64) error
+}
+
+type CompositeKeyer interface {
+	Keyer
+	CompositeKey() ([]string, []int, []any)
 }
 
 type KeyFinder interface {
@@ -94,15 +97,37 @@ type SingleInserter interface {
 	InsertOneStmt() (string, []any)
 }
 
+type SQLInsertColumner interface {
+	InsertColumnsSQL() string
+}
+
+type SQLInsertPlaceholderer interface {
+	InsertPlaceholdersSQL(row int) string
+}
+
 type Inserter interface {
-	ColumnValuer
-	InsertPlaceholders(row int) string
+	Tabler
+	Columner
+	Valuer
+	SQLInsertColumner
+	SQLInsertPlaceholderer
+	InsertValues() []any
+}
+
+type ColumnConflicter interface {
+	ConflictColumns() []string
 }
 
 type ColumnValuer interface {
 	Tabler
 	Columner
 	Valuer
+}
+
+type KeyScanner interface {
+	Keyer
+	Tabler
+	Columner
 }
 
 type KeyValuer interface {
@@ -117,22 +142,27 @@ type KeyValueScanner[T any] interface {
 	PtrScanner[T]
 }
 
+type KeyPtrScanner[T any] interface {
+	KeyScanner
+	PtrScanner[T]
+}
+
 type RowLevelLocker interface {
-	LockMode() string
+	SQLLock() string
 }
 
 type StmtWriter interface {
 	io.Writer
 	io.StringWriter
-	io.ByteWriter
+	fmt.Formatter
+	Quote(v string) string
 	Var(v any) string
-	// Vars will group the valus in parenthesis
+	// Vars will group the values in parenthesis
 	Vars(vals []any) string
 }
 
 type Stmt interface {
 	StmtWriter
-	fmt.Formatter
 	Query() string
 	Args() []any
 	Reset()

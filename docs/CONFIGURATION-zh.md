@@ -10,7 +10,7 @@ src:
   - ./**/*
 
 # 可选：
-# 可能的值：`mysql`，`postgres` 或 `sqlite`
+# 可能的值：`mysql`，`postgres`，`sqlite` 或 `mssql`
 driver: mysql
 
 # 可选：

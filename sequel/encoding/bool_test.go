@@ -1,6 +1,7 @@
 package encoding
 
 import (
+	"database/sql"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -9,6 +10,7 @@ import (
 func TestBool(t *testing.T) {
 	t.Run("Scan with nil", func(t *testing.T) {
 		var flag *bool
+		require.Nil(t, flag)
 		v := BoolScanner[bool](&flag)
 		require.NoError(t, v.Scan(true))
 		require.NotNil(t, flag)
@@ -18,6 +20,12 @@ func TestBool(t *testing.T) {
 		require.NoError(t, v.Scan(false))
 		require.NotNil(t, flag)
 		require.False(t, *flag)
+
+		var ptrflag = new(bool)
+		require.NotNil(t, ptrflag)
+		v = BoolScanner[bool](&ptrflag)
+		require.NoError(t, v.Scan(nil))
+		require.Nil(t, ptrflag)
 	})
 
 	t.Run("Scan with bool", func(t *testing.T) {
@@ -64,4 +72,13 @@ func TestBool(t *testing.T) {
 		require.NoError(t, v.Scan(false))
 		require.Equal(t, CBool(false), flag)
 	})
+}
+
+func TestBoolScannerConversions(t *testing.T) {
+	checkScanner(t, func(v *bool) sql.Scanner { return BoolScanner[bool](v) }, func(v **bool) sql.Scanner { return BoolScanner[bool](v) },
+		[]scanCase[bool]{{true, true}, {false, false}, {int64(2), true}, {int64(0), false}, {"true", true}, {[]byte("false"), false}}, []any{"invalid", []byte("invalid"), 1.5})
+	var b bool
+	require.Error(t, BoolScanner[bool](&b, true).Scan("true"))
+	require.NoError(t, BoolScanner[bool](&b, true).Scan(true))
+	require.True(t, b)
 }
