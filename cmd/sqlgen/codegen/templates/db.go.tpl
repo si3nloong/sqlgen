@@ -1414,9 +1414,12 @@ func (r *Pager[T, Ptr]) Prev(ctx context.Context, db sequel.DB, cursor ...T) ite
 				}
 			}
 
-{{ if (config).UseOffsetFetch }}
- if err = r.writePage(stmt, v, hasCursor, true); err != nil { yield(nil, err); return }
-{{ else }}
+			{{ if (config).UseOffsetFetch }}
+			if err = r.writePage(stmt, v, hasCursor, true); err != nil { 
+				yield(nil, err)
+				return
+			}
+			{{ else }}
 			stmt.WriteString("SELECT ")
 			writeJoin(stmt, TableColumns(v))
 			stmt.WriteString(" FROM ")
@@ -2107,7 +2110,7 @@ type UpdateStmt struct {
 	Where	sequel.WhereClause
 	OrderBy []sequel.OrderByClause
 	{{ if (config).SupportLimitInUpdateStmt -}}
-	{{- /* postgres */ -}}
+	{{- /* some SQL driver doens't support UPDATE with LIMIT. For example: PostgreSQL */ -}}
 	Limit   uint16
 	{{ end -}}
 }
@@ -2117,7 +2120,7 @@ type DeleteStmt struct {
 	Where     sequel.WhereClause
 	OrderBy   []sequel.OrderByClause
 	{{ if (config).SupportLimitInDeleteStmt -}}
-	{{- /* postgres */ -}}
+	{{- /* some SQL driver doens't support DELETE with LIMIT. For example: PostgreSQL */ -}}
 	Limit     uint16
 	{{ end -}}
 }
@@ -2268,8 +2271,18 @@ var (
 	}
 )
 
-func AcquireStmt() *SqlStmt {
-	return pool.Get().(*SqlStmt)
+func AcquireStmt(capacity ...int) *SqlStmt {
+	stmt := pool.Get().(*SqlStmt)
+	maxCap := 1_024
+	if len(capacity) > 0 && capacity[0] > 0 {
+		maxCap = len(capacity)
+	}
+	// Ensure the slice has capacity for at least 1024 elements.
+	// This will reuse the existing underlying array if cap(stmt.args) >= 1024.
+	if cap(stmt.args) < maxCap {
+		stmt.args = make([]any, 0, maxCap)
+	}
+	return stmt
 }
 
 func ReleaseStmt(stmt *SqlStmt) {
@@ -2281,7 +2294,6 @@ func ReleaseStmt(stmt *SqlStmt) {
 
 type SqlStmt struct {
 	blr	 strings.Builder
-	pos  int
 	args []any
 }
 
@@ -2290,12 +2302,11 @@ var (
 )
 
 func (s *SqlStmt) Var(value any) string {
-	s.pos++
 	s.args = append(s.args, value)
 	{{ if isStaticVar -}}
 	return {{ quote varRune }}
 	{{ else -}}
-	return wrapVar(s.pos)
+	return wrapVar(len(s.args))
 	{{ end -}}
 }
 
@@ -2307,10 +2318,7 @@ func (s *SqlStmt) Vars(values []any) string {
 		return "()"
 	}
 	s.args = append(s.args, values...)
-	placeholders := sqlPlaceholders(noOfLen, s.pos)
-	{{ if not isStaticVar -}}
-	s.pos += noOfLen
-	{{ end -}}
+	placeholders := sqlPlaceholders(noOfLen, len(s.args))
 	return placeholders
 }
 
@@ -2385,9 +2393,11 @@ func (s *SqlStmt) Format(f fmt.State, verb rune) {
 }
 
 func (s *SqlStmt) Reset() {
-	s.args = nil
-	s.pos = 0
 	s.blr.Reset()
+	// CRITICAL STEP: Clear elements to prevent memory leaks, 
+	// but KEEP the underlying array capacity by reslicing to [:0]
+	clear(s.args) // Go 1.21+ builtin to zero out old data (removes interface pointer references)
+	s.args = s.args[:0]
 }
 
 func DbTable[T sequel.Tabler](model T) string {
