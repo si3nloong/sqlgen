@@ -1827,19 +1827,26 @@ func joinClause(operator, table string, on sequel.WhereClause) sequel.JoinClause
 }
 
 func InnerJoin(table string, on sequel.WhereClause) sequel.JoinClause {
- return joinClause("INNER", table, on)
+	return joinClause("INNER", table, on)
 }
+
 func LeftJoin(table string, on sequel.WhereClause) sequel.JoinClause {
- return joinClause("LEFT", table, on)
+	return joinClause("LEFT", table, on)
 }
+
 func RightJoin(table string, on sequel.WhereClause) sequel.JoinClause {
- return joinClause("RIGHT", table, on)
+	return joinClause("RIGHT", table, on)
 }
-{{ if (config).SupportFullJoin }}func FullJoin(table string, on sequel.WhereClause) sequel.JoinClause {
- return joinClause("FULL", table, on)
+
+{{ if (config).SupportFullJoin -}}
+func FullJoin(table string, on sequel.WhereClause) sequel.JoinClause {
+	return joinClause("FULL", table, on)
 }
-{{ end }}
-func CrossJoin(table string) sequel.JoinClause { return joinClause("CROSS", table, nil) }
+{{ end -}}
+
+func CrossJoin(table string) sequel.JoinClause { 
+	return joinClause("CROSS", table, nil) 
+}
 
 type SelectStmt struct {
 	Select    []string
@@ -1870,7 +1877,8 @@ func (s SelectStmt) RightJoin(table string, on sequel.WhereClause) SelectStmt {
 	return s.Join(RightJoin(table, on))
 }
 
-{{ if (config).SupportFullJoin }}func (s SelectStmt) FullJoin(table string, on sequel.WhereClause) SelectStmt {
+{{ if (config).SupportFullJoin -}}
+func (s SelectStmt) FullJoin(table string, on sequel.WhereClause) SelectStmt {
 	return s.Join(FullJoin(table, on))
 }
 {{ end }}
@@ -2021,10 +2029,11 @@ func (s SelectOneStmt) RightJoin(table string, on sequel.WhereClause) SelectOneS
 	return s.Join(RightJoin(table, on))
 }
 
-{{ if (config).SupportFullJoin }}func (s SelectOneStmt) FullJoin(table string, on sequel.WhereClause) SelectOneStmt {
+{{ if (config).SupportFullJoin -}}
+func (s SelectOneStmt) FullJoin(table string, on sequel.WhereClause) SelectOneStmt {
 	return s.Join(FullJoin(table, on))
 }
-{{ end }}
+{{ end -}}
 
 func (s SelectOneStmt) CrossJoin(table string) SelectOneStmt {
 	return s.Join(CrossJoin(table))

@@ -1067,14 +1067,18 @@ func joinClause(operator, table string, on sequel.WhereClause) sequel.JoinClause
 func InnerJoin(table string, on sequel.WhereClause) sequel.JoinClause {
 	return joinClause("INNER", table, on)
 }
+
 func LeftJoin(table string, on sequel.WhereClause) sequel.JoinClause {
 	return joinClause("LEFT", table, on)
 }
+
 func RightJoin(table string, on sequel.WhereClause) sequel.JoinClause {
 	return joinClause("RIGHT", table, on)
 }
 
-func CrossJoin(table string) sequel.JoinClause { return joinClause("CROSS", table, nil) }
+func CrossJoin(table string) sequel.JoinClause {
+	return joinClause("CROSS", table, nil)
+}
 
 type SelectStmt struct {
 	Select    []string

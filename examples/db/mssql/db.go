@@ -612,17 +612,21 @@ func joinClause(operator, table string, on sequel.WhereClause) sequel.JoinClause
 func InnerJoin(table string, on sequel.WhereClause) sequel.JoinClause {
 	return joinClause("INNER", table, on)
 }
+
 func LeftJoin(table string, on sequel.WhereClause) sequel.JoinClause {
 	return joinClause("LEFT", table, on)
 }
+
 func RightJoin(table string, on sequel.WhereClause) sequel.JoinClause {
 	return joinClause("RIGHT", table, on)
 }
+
 func FullJoin(table string, on sequel.WhereClause) sequel.JoinClause {
 	return joinClause("FULL", table, on)
 }
-
-func CrossJoin(table string) sequel.JoinClause { return joinClause("CROSS", table, nil) }
+func CrossJoin(table string) sequel.JoinClause {
+	return joinClause("CROSS", table, nil)
+}
 
 type SelectStmt struct {
 	Select    []string
@@ -795,7 +799,6 @@ func (s SelectOneStmt) RightJoin(table string, on sequel.WhereClause) SelectOneS
 func (s SelectOneStmt) FullJoin(table string, on sequel.WhereClause) SelectOneStmt {
 	return s.Join(FullJoin(table, on))
 }
-
 func (s SelectOneStmt) CrossJoin(table string) SelectOneStmt {
 	return s.Join(CrossJoin(table))
 }
